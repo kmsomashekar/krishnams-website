@@ -99,7 +99,18 @@ async function callAIProvider(message, env, options = {}) {
   if (!env.GEMINI_API_KEY) {
     return { errorType: 'MISSING_KEY' };
   }
-  return await callGemini(message, env.GEMINI_API_KEY, options);
+
+  // Gemini can return transient 503 overload responses. Retry those only,
+  // with bounded backoff; do not retry quota (429), validation, or auth errors.
+  const retryDelaysMs = [700, 1600];
+  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+    const result = await callGemini(message, env.GEMINI_API_KEY, options);
+    if (result.success || result.status !== 503 || attempt === retryDelaysMs.length) {
+      return result;
+    }
+    await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]));
+  }
+  return { errorType: 'PROVIDER_ERROR', status: 503 };
 }
 
 // --- COMPANY RESEARCH WITH FREE PUBLIC NEWS SOURCES ---
