@@ -68,5 +68,4 @@ jobs:
 
       - name: Deploy resume-manager-prod
         working-directory: resume-manager
-        run: npx wrangler deploy --env prod
-
+        run: npx --yes wrangler@4.172.1 deploy --env prod
