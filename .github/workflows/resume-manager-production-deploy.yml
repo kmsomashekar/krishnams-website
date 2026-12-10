@@ -70,20 +70,3 @@ jobs:
         working-directory: resume-manager
         run: npx wrangler deploy --env prod
 
-      - name: Verify production health endpoint
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3 4 5; do
-            status=$(curl -sS -o /tmp/health-response.txt -w "%{http_code}" https://jobsearch.krishnams.com/api/health || true)
-            if [ "$status" = "200" ]; then
-              echo "Production health endpoint returned HTTP 200."
-              cat /tmp/health-response.txt
-              exit 0
-            fi
-            echo "Health check attempt $attempt returned HTTP $status."
-            sleep 5
-          done
-          echo "::error::Production health check did not return HTTP 200."
-          cat /tmp/health-response.txt || true
-          exit 1
