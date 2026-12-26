@@ -332,6 +332,25 @@
     if (!root.querySelector('.hc-missing')) $('hc-error').textContent = '';
   }
 
+  /*
+   * Each stage gets its own browser history entry, so the browser's Back button
+   * moves to the previous part instead of leaving the page. The entries hold
+   * only the stage name, never an answer.
+   */
+  function open(stage) {
+    // After a reload or "Start again" the answers are gone, so later stages can't be shown.
+    const before = stage === 'result' ? AREAS.length : stage === 'intro' ? 0 : stage;
+    const ready = AREAS.slice(0, before).every(a => QUESTIONS.every(q => q.area !== a.id || answers[q.id]));
+    if (stage === 'intro' || !ready) show(intro, $('hc-title'));
+    else if (stage === 'result') renderResult();
+    else { step = stage; renderStep(); }
+  }
+
+  function go(stage) {
+    history.pushState({ hcStage: stage }, '');
+    open(stage);
+  }
+
   function renderStep() {
     const area = AREAS[step];
     $('hc-step-title').textContent = area.name;
@@ -358,10 +377,9 @@
       return;
     }
     if (step < AREAS.length - 1) {
-      step += 1;
-      renderStep();
+      go(step + 1);
     } else {
-      renderResult();
+      go('result');
     }
   }
 
@@ -443,18 +461,18 @@
   }));
   $('hc-progress').max = QUESTIONS.length;
 
-  $('hc-start').addEventListener('click', () => { step = 0; renderStep(); });
-  $('hc-back').addEventListener('click', () => {
-    if (step === 0) { show(intro, $('hc-title')); return; }
-    step -= 1;
-    renderStep();
-  });
+  $('hc-start').addEventListener('click', () => go(0));
+  $('hc-back').addEventListener('click', () => history.back());
   form.addEventListener('submit', event => { event.preventDefault(); next(); });
-  $('hc-change').addEventListener('click', () => { step = 0; renderStep(); });
+  $('hc-change').addEventListener('click', () => go(0));
   $('hc-restart').addEventListener('click', () => {
     Object.keys(answers).forEach(key => delete answers[key]);
-    show(intro, $('hc-title'));
+    go('intro');
   });
+  window.addEventListener('popstate', event => {
+    if (event.state && event.state.hcStage !== undefined) open(event.state.hcStage);
+  });
+  history.replaceState({ hcStage: 'intro' }, '');
   $('hc-print').addEventListener('click', () => window.print());
   $('hc-copy').addEventListener('click', () => {
     const text = summaryText(assess(answers));

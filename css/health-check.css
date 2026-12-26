@@ -16,6 +16,10 @@
 .hc-actions { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.5rem; }
 .hc-note { font-size: .9rem; margin-top: 1rem; }
 
+.hc-home { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin-bottom: 1rem; font-weight: 600; text-decoration: none; }
+.hc-home:hover { text-decoration: underline; }
+.hc-page .hc-home-button { border-color: rgba(255, 255, 255, .28); }
+
 /* Start */
 .hc-hero { display: grid; gap: 2.5rem; align-items: center; }
 .hc-lead { color: var(--text); font-size: 1.2rem; margin: 1.2rem 0 .8rem; }
@@ -119,7 +123,7 @@
   @page { margin: 16mm; }
   :root { --bg: #fff; --surface: #fff; --surface2: #eee; --border: #bbb; --text: #111; --muted: #222; --gold: #7a5c00; }
   body { background: #fff; font-size: 10.5pt; line-height: 1.45; }
-  .main-header, .main-footer, .skip-to-content, .hc-method, .hc-tools, #hc-status, .hc-contact .hc-actions, .hc-contact .hc-note { display: none !important; }
+  .main-header, .main-footer, .skip-to-content, .hc-home, .hc-method, .hc-tools, #hc-status, .hc-contact .hc-actions, .hc-contact .hc-note { display: none !important; }
   .container, .hc-page { max-width: none; padding: 0; }
   .hc-page h1, .hc-page h2, .hc-page h3, .hc-band, .hc-area-score { color: #111; }
   .hc-page h1 { font-size: 20pt; }
