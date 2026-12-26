@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta name="description" content="A free ten-minute security health check for founders and business leaders. Answer 20 plain questions to get a score, your top risks and a 90-day plan. Your answers stay in your browser."/>
+<meta name="robots" content="index, follow"/>
+<link rel="canonical" href="https://www.krishnams.com/security-health-check.html"/>
+<meta property="og:type" content="website"/>
+<meta property="og:title" content="Security Health Check | Krishna M S"/>
+<meta property="og:description" content="Answer 20 plain questions to get a security score, your top risks and a 90-day plan. Your answers stay in your browser."/>
+<meta property="og:url" content="https://www.krishnams.com/security-health-check.html"/>
+<meta content="Krishna M S" name="author"/>
+<title>Security Health Check | Krishna M S</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="css/styles.css" rel="stylesheet"/>
+<link href="css/health-check.css" rel="stylesheet"/>
+</head>
+<body>
+<a class="skip-to-content" href="#main-content">Skip to main content</a>
+<header class="main-header">
+<div class="container header-container">
+<a aria-label="Krishna M S Home" class="logo-area" href="index.html#home"><img alt="KMS Logo" class="nav-logo" src="images/kms-logo.png"/></a>
+<button aria-controls="primary-navigation" aria-expanded="false" aria-label="Toggle primary navigation" class="mobile-nav-toggle"><span class="sr-only">Menu</span><div aria-hidden="true" class="hamburger-bar"></div></button>
+<nav aria-label="Main Navigation" class="main-navigation" id="primary-navigation">
+<ul class="nav-links">
+<li><a class="nav-link" href="index.html#home">Home</a></li>
+<li><a class="nav-link" href="index.html#experience">Experience</a></li>
+<li><a class="nav-link" href="portfolio.html">Projects</a></li>
+<li><a class="nav-link" href="recommendations.html">Recommendations</a></li>
+<li><a class="nav-link" href="index.html#expertise">Expertise</a></li>
+<li><a class="nav-link" href="insights.html">Insights</a></li>
+<li><a class="nav-link" href="index.html#contact">Contact</a></li>
+</ul>
+</nav>
+</div>
+</header>
+<main class="hc-page" id="main-content">
+<div class="container" id="health-check">
+
+<div id="hc-intro">
+<div class="hc-hero">
+<div>
+<h1 id="hc-title" tabindex="-1">How secure is your business?</h1>
+<p class="hc-lead">Answer 20 plain questions in about ten minutes. You’ll get a score, your top risks and a 90-day plan you can act on.</p>
+<p>It is written for founders and business leaders. You don’t need a technical background, and “Not sure” is a useful answer.</p>
+<div class="hc-actions">
+<button class="btn btn-primary" id="hc-start" type="button">Start the check</button>
+</div>
+<p class="hc-privacy">Your answers stay in this browser tab. Nothing is sent or saved, and closing the tab clears them.</p>
+</div>
+<div class="hc-card hc-covers">
+<h2>What it covers</h2>
+<ul>
+<li>Leadership and people</li>
+<li>Accounts and access</li>
+<li>Devices, systems and backups</li>
+<li>AI tools and suppliers</li>
+<li>Personal data, including India’s DPDP rules</li>
+<li>When something goes wrong</li>
+</ul>
+</div>
+</div>
+</div>
+
+<form hidden id="hc-form" novalidate>
+<div class="hc-form-head">
+<p id="hc-step-count"></p>
+<h1 id="hc-step-title" tabindex="-1"></h1>
+<progress aria-label="Questions answered" id="hc-progress" value="0"></progress>
+<p id="hc-progress-text"></p>
+</div>
+<div id="hc-questions"></div>
+<p class="hc-error" id="hc-error" role="alert"></p>
+<div class="hc-actions hc-form-actions">
+<button class="btn btn-secondary" id="hc-back" type="button">Back</button>
+<button class="btn btn-primary" id="hc-next" type="submit">Next</button>
+</div>
+</form>
+
+<div hidden id="hc-result">
+<h1 id="hc-result-title" tabindex="-1">Your Security Health Check result</h1>
+<p id="hc-date"></p>
+
+<div class="hc-score-grid">
+<div class="hc-card">
+<p class="hc-score"><span id="hc-score"></span><span class="hc-outof">out of 100</span></p>
+<p class="hc-band" id="hc-band"></p>
+<p id="hc-band-text"></p>
+<div aria-hidden="true" class="hc-scale">
+<div class="hc-scale-bar"><i id="hc-marker"></i></div>
+<div class="hc-scale-labels"><span>Exposed</span><span>Partly protected</span><span>Good base</span><span>Strong</span></div>
+</div>
+<p class="hc-note" hidden id="hc-cap">Your score is in the “Strong” range, but one of the most important protections is missing or unconfirmed. Close that gap to reach “Strong”.</p>
+</div>
+<div class="hc-card">
+<h2>Score by area</h2>
+<div id="hc-areas"></div>
+</div>
+</div>
+
+<section class="hc-block">
+<h2 id="hc-risks-title"></h2>
+<p hidden id="hc-no-risks">You answered “Yes” to every question. The next step is proof: ask someone independent to test a few of these answers.</p>
+<ol class="hc-risks" id="hc-risks"></ol>
+</section>
+
+<section class="hc-block">
+<h2>Your 90-day plan</h2>
+<div class="hc-plan" id="hc-plan"></div>
+<div class="hc-later" hidden id="hc-later">
+<h3>After 90 days</h3>
+<ul id="hc-later-list"></ul>
+</div>
+</section>
+
+<section class="hc-block hc-card hc-law">
+<h2>If you handle personal data in India</h2>
+<p>Most duties under the Digital Personal Data Protection (DPDP) Rules, 2025 are due to apply from <strong>13 May 2027</strong>. The main ones are:</p>
+<ul>
+<li>Give people a clear, separate notice and get valid consent where you rely on consent.</li>
+<li>Protect personal data with reasonable security safeguards. Penalties for failing to do so can reach ₹250 crore.</li>
+<li>If personal data is breached, tell the people affected and the Data Protection Board without delay. Give the Board full details within 72 hours.</li>
+<li>Answer requests to access, correct or erase data within 90 days.</li>
+</ul>
+<p>Separately, CERT-In directions from 2022 already require companies to report listed types of cyber incident within six hours of noticing them, and to keep system logs for 180 days.</p>
+<p class="hc-note">Checked on 26 December 2026. The date is 18 months after the Rules were published. The government proposed a shorter period in January 2026, and we found no notification making that change. Please confirm the current position with a lawyer. Source: <a href="https://pib.gov.in/PressReleasePage.aspx?PRID=2190655" rel="noopener noreferrer" target="_blank">Press Information Bureau</a>.</p>
+</section>
+
+<section class="hc-block hc-card hc-contact">
+<h2>Talk it through with Krishna</h2>
+<p>Krishna M S is an IT and cybersecurity leader with 12+ years as Head of IT, and holds the CISM, CCISO and ISO/IEC 27001:2022 Lead Auditor certifications. If you’d like help deciding what to fix first, get in touch.</p>
+<div class="hc-actions">
+<a class="btn btn-primary" href="mailto:krishna.ms@gmail.com" id="hc-email">Email Krishna about this</a>
+<a class="btn btn-secondary" href="https://linkedin.com/in/krishnams" rel="noopener noreferrer" target="_blank">Connect on LinkedIn</a>
+</div>
+<p class="hc-note">The email button opens your own email app with your score and top risks filled in. Nothing is sent until you press send. You can also write to <a href="mailto:krishna.ms@gmail.com">krishna.ms@gmail.com</a>.</p>
+</section>
+
+<div class="hc-actions hc-tools">
+<button class="btn btn-secondary" id="hc-print" type="button">Print or save as PDF</button>
+<button class="btn btn-secondary" id="hc-copy" type="button">Copy a summary</button>
+<button class="btn btn-secondary" id="hc-change" type="button">Change my answers</button>
+<button class="btn btn-secondary" id="hc-restart" type="button">Start again</button>
+</div>
+<p aria-live="polite" id="hc-status"></p>
+</div>
+
+<details class="hc-method">
+<summary>How the score works</summary>
+<p>The score comes from fixed rules. No AI is involved, so the same answers always give the same result.</p>
+<ul>
+<li>Each question counts for 1, 2 or 3 points, depending on how directly a gap could lead to serious loss.</li>
+<li>“Yes” earns all the points and “Partly” earns half. “No” and “Not sure” earn none, because a protection you can’t confirm can’t be relied on.</li>
+<li>Your score is the points you earned as a percentage of all the points.</li>
+<li>85 and above is Strong, 65 to 84 is Good base, 40 to 64 is Partly protected, and below 40 is Exposed. You can’t reach Strong while a 3-point question is “No” or “Not sure”.</li>
+<li>Your top risks are the questions where you lost the most points. High means 3 points lost, Medium 1.5 or 2, and Lower less than that. A fixed order settles ties.</li>
+<li>The plan names an owner first. It then takes your biggest gaps, up to four a month, starting with what can be done quickly.</li>
+</ul>
+<p>The points are Krishna’s professional judgement. The references show the closest related part of NIST Cybersecurity Framework (CSF) 2.0 and ISO/IEC 27001:2022. They don’t mean that you meet either one.</p>
+<div class="hc-table-wrap" role="region" aria-label="Questions, points and references" tabindex="0">
+<table>
+<thead><tr><th scope="col">Question</th><th scope="col">Points</th><th scope="col">NIST CSF 2.0</th><th scope="col">ISO/IEC 27001</th></tr></thead>
+<tbody id="hc-method-rows"></tbody>
+</table>
+</div>
+</details>
+
+<p class="hc-disclaimer">This is general guidance based only on your own answers. It is not an audit, a certification or legal advice.</p>
+<noscript><p class="hc-disclaimer">This check needs JavaScript, because it runs in your browser and not on a server.</p></noscript>
+</div>
+</main>
+<footer class="main-footer">
+<div class="container footer-content">
+<p>© 2026 Krishna M S. All Rights Reserved.</p>
+<p class="footer-tagline">IT &amp; Cybersecurity Leader, Bengaluru, India</p>
+</div>
+</footer>
+<script src="js/script.js"></script>
+<script src="js/health-check.js"></script>
+</body>
+</html>
