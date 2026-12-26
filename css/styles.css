@@ -1600,7 +1600,10 @@ html { scroll-padding-top: 84px; }
 .recommendations-page .grid-2-col + .grid-2-col { margin-top: 1.5rem; }
 .recommendations-page .quote-text { white-space: pre-line; }
 
-/* Seven menu items need more room than a small tablet has */
+.advisory-check { margin-top: 1.5rem; }
+.advisory-check h3 { color: #fff; font-size: 1.5rem; line-height: 1.25; margin-bottom: .75rem; }
+
+/* Eight menu items need more room than a small tablet has */
 @media (min-width: 768px) and (max-width: 991px) {
   .nav-links { gap: .95rem; }
   .nav-link { font-size: .84rem; }
