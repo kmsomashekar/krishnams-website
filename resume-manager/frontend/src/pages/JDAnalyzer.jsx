@@ -78,6 +78,24 @@ async function createAtsAnalysis({ opportunityId, payload }) {
   return handleResponse(res, 'Failed to save ATS analysis.');
 }
 
+async function linkResumeVersion(opportunity, resumeVersionId) {
+  const res = await fetch(`/api/v1/opportunities/${opportunity.id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      company_id: opportunity.company?.id,
+      resume_version_id: resumeVersionId,
+      job_title: opportunity.job_title,
+      priority: opportunity.priority,
+      application_url: opportunity.application_url,
+      date_identified: opportunity.date_identified,
+      date_applied: opportunity.date_applied,
+      notes: opportunity.notes
+    })
+  });
+  return handleResponse(res, 'Failed to link the resume version to the Opportunity.');
+}
+
 async function createCustomisationSession(opportunityId) {
   const res = await fetch(`/api/v1/opportunities/${opportunityId}/customisation-sessions`, {
     method: 'POST',
@@ -201,6 +219,8 @@ export default function JDAnalyzer() {
   const [savedOpportunityId, setSavedOpportunityId] = useState(null);
   const [partialOpportunityId, setPartialOpportunityId] = useState(null);
   const [partialJdSaved, setPartialJdSaved] = useState(false);
+  // An existing Opportunity (with a saved JD but no analysis) being analysed.
+  const [linkedOpportunity, setLinkedOpportunity] = useState(null);
   const [customisationSession, setCustomisationSession] = useState(null);
   const [customisationError, setCustomisationError] = useState(null);
   const [selectedEvidenceIds, setSelectedEvidenceIds] = useState([]);
@@ -246,6 +266,20 @@ export default function JDAnalyzer() {
         if (cancelled) return;
         const savedAnalysis = opportunity?.ats_analysis?.analysis_json;
         const resumeVersion = opportunity?.resume_version;
+        if (!savedAnalysis && opportunity?.job_description?.raw_text) {
+          setLinkedOpportunity(opportunity);
+          if (resumeVersion?.id && resumeVersion?.resume_id) {
+            setSelectedResumeId(resumeVersion.resume_id);
+            setSelectedVersionId(resumeVersion.id);
+          }
+          setCompany(opportunity.company?.name || '');
+          setJobTitle(opportunity.job_title || '');
+          setJdUrl(opportunity.application_url || '');
+          setJdText(opportunity.job_description.raw_text);
+          setAnalysisResult(null);
+          setSavedOpportunityId(null);
+          return;
+        }
         if (!savedAnalysis || !resumeVersion?.id || !resumeVersion?.resume_id || !opportunity?.job_description?.raw_text) {
           throw new Error('This opportunity is missing its saved JD analysis, job description, or linked resume version.');
         }
@@ -388,6 +422,7 @@ export default function JDAnalyzer() {
       }
 
       setJdText(result.data.jd_text);
+      setLinkedOpportunity(null);
     } catch (error) {
       console.error("JD file extraction failed:", error);
       setJdExtractError(error.message || "Unable to extract JD text.");
@@ -398,6 +433,7 @@ export default function JDAnalyzer() {
   };
   const handleJdTextChange = (e) => {
     setJdText(e.target.value);
+    setLinkedOpportunity(null);
     if (analysisResult) {
       setAnalysisResult(null);
       setChatMessages([]);
@@ -434,6 +470,8 @@ export default function JDAnalyzer() {
     setEvidenceList([]);
     setPartialOpportunityId(null);
     setPartialJdSaved(false);
+    setLinkedOpportunity(null);
+    setSaveLocalError(null);
   };
 
   // --- STRUCTURED ANALYSIS MUTATION ---
@@ -517,8 +555,8 @@ export default function JDAnalyzer() {
   // --- SAVE OPPORTUNITY DUAL MUTATION HANDLER WITH SYNCHRONOUS ERROR METADATA DISTINCTION ---
   const saveOpportunityMutation = useMutation({
     mutationFn: async (payload) => {
-      let targetOpportunityId = partialOpportunityId;
-        let jdSavedThisAttempt = partialJdSaved;
+      let targetOpportunityId = linkedOpportunity?.id || partialOpportunityId;
+        let jdSavedThisAttempt = partialJdSaved || Boolean(linkedOpportunity);
 
       try {
         // Step 1 & 2: Create Opportunity only if one was not already partially created
@@ -553,7 +591,7 @@ export default function JDAnalyzer() {
         // Step 4: POST exact analyzed jdText to job-description endpoint
         // Step 4: Save the Job Description only if it has not already
         // been saved during a previous partial attempt.
-        if (jdText.trim().length > 0 && !partialJdSaved) {
+        if (jdText.trim().length > 0 && !partialJdSaved && !linkedOpportunity) {
         await createJobDescription({
         opportunityId: targetOpportunityId,
         rawText: jdText.trim()
@@ -561,6 +599,10 @@ export default function JDAnalyzer() {
   jdSavedThisAttempt = true;
   setPartialJdSaved(true);
 }
+
+        if (linkedOpportunity && selectedVersionId) {
+          await linkResumeVersion(linkedOpportunity, selectedVersionId);
+        }
 
         // Step 5: Persist the already-generated ATS analysis.
   // This does NOT call the AI again.
@@ -594,7 +636,7 @@ export default function JDAnalyzer() {
       const failedOpportunityId = targetOpportunityId;
       const enhancedError = new Error(innerErr.message || 'Save error');
 
-      enhancedError.createdOpportunityId = failedOpportunityId;
+      enhancedError.createdOpportunityId = linkedOpportunity ? null : failedOpportunityId;
       enhancedError.jdSaved = jdSavedThisAttempt;
       throw enhancedError;
     }
@@ -1109,13 +1151,14 @@ export default function JDAnalyzer() {
                     ) : (
                       <button
                         type="button"
-                        onClick={handleOpenSaveModal}
+                        onClick={linkedOpportunity ? () => { setSaveLocalError(null); saveOpportunityMutation.mutate({}); } : handleOpenSaveModal}
                         disabled={saveOpportunityMutation.isPending}
                         className="w-full inline-flex items-center justify-center px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 rounded hover:bg-indigo-500 shadow-sm transition-colors disabled:opacity-50"
                       >
-                        {saveOpportunityMutation.isPending ? 'Saving...' : partialOpportunityId ? 'Retry JD Save' : 'Save as Opportunity'}
+                        {saveOpportunityMutation.isPending ? 'Saving...' : linkedOpportunity ? 'Save analysis to this Opportunity' : partialOpportunityId ? 'Retry JD Save' : 'Save as Opportunity'}
                       </button>
                     )}
+                    {linkedOpportunity && saveLocalError && <p role="alert" className="mt-2 text-[11px] text-rose-700">{saveLocalError}</p>}
                   </div>
                 </div>
 

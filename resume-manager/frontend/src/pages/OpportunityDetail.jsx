@@ -688,6 +688,14 @@ console.log(
                 Open JD Analysis / Fine-tuning
               </Link>
             )}
+            {job_description?.raw_text && !ats_analysis?.analysis_json && (
+              <Link
+                to={`/jd-analyzer?opportunityId=${encodeURIComponent(opportunityId)}`}
+                className="px-3 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-md hover:bg-indigo-100 transition-colors"
+              >
+                Analyze in JD Analyzer
+              </Link>
+            )}
             <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${getStatusBadgeClass(status)}`}>
               {OPPORTUNITY_STATUS_LABELS[status] || status}
             </span>
