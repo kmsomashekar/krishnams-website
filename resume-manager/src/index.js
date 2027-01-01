@@ -2611,7 +2611,7 @@ if (pathname === '/api/v1/profile' && method === 'PUT') {
         }
 
         const periodParam = url.searchParams.get('period') || 'this_month';
-        const validPeriods = ['yesterday', 'this_week', 'this_month', 'last_month', 'last_30', 'last_90', 'all_time'];
+        const validPeriods = ['last_24h', 'last_7', 'yesterday', 'this_week', 'this_month', 'last_month', 'last_30', 'last_90', 'all_time'];
         if (!validPeriods.includes(periodParam)) {
           return buildErrorResponse('INVALID_INPUT', "Invalid or unsupported period value provided.", 400, headers);
         }
@@ -2628,7 +2628,15 @@ if (pathname === '/api/v1/profile' && method === 'PUT') {
         let endDate = null;
         let periodLabel = 'This Month';
 
-        if (periodParam === 'yesterday') {
+        // Dates are stored without a time, so "last 24 hours" covers yesterday and today.
+        if (periodParam === 'last_24h' || periodParam === 'last_7') {
+          const daysBack = periodParam === 'last_24h' ? 1 : 6;
+
+          startDate = formatDate(new Date(Date.UTC(year, month, day - daysBack)));
+          endDate = formatDate(new Date(Date.UTC(year, month, day)));
+          periodLabel = periodParam === 'last_24h' ? 'Last 24 Hours' : 'Last 7 Days';
+
+        } else if (periodParam === 'yesterday') {
             const yesterday = new Date(Date.UTC(year, month, day));
             yesterday.setUTCDate(yesterday.getUTCDate() - 1);
 

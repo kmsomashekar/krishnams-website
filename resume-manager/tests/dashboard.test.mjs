@@ -29,6 +29,8 @@ test('period bounds cross month and year edges', () => {
   assert.deepEqual(getPeriodBounds('last_month', now), { start: '2026-12-01', end: '2026-12-31' });
   assert.deepEqual(getPeriodBounds('this_week', now), { start: '2026-12-28', end: '2027-01-01' });
   assert.deepEqual(getPeriodBounds('yesterday', now), { start: '2026-12-31', end: '2026-12-31' });
+  assert.deepEqual(getPeriodBounds('last_24h', now), { start: '2026-12-31', end: '2027-01-01' });
+  assert.deepEqual(getPeriodBounds('last_7', now), { start: '2026-12-26', end: '2027-01-01' });
   assert.equal(getPeriodBounds('all_time', now), null);
 });
 

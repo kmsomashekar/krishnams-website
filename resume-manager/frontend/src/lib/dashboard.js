@@ -37,6 +37,11 @@ export function getPeriodBounds(period, now = new Date()) {
   switch (period) {
     case 'all_time':
       return null;
+    // Dates are stored without a time, so "last 24 hours" covers yesterday and today.
+    case 'last_24h':
+      return { start: date(year, month, day - 1), end: date(year, month, day) };
+    case 'last_7':
+      return { start: date(year, month, day - 6), end: date(year, month, day) };
     case 'yesterday':
       return { start: date(year, month, day - 1), end: date(year, month, day - 1) };
     case 'this_week': {

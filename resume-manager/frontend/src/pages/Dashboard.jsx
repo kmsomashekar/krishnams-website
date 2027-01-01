@@ -21,7 +21,9 @@ import {
 
 const BASE_URL = '';
 const PERIODS = [
+  ['last_24h', 'Last 24 hours'],
   ['yesterday', 'Yesterday'],
+  ['last_7', 'Last 7 days'],
   ['this_week', 'This week'],
   ['this_month', 'This month'],
   ['last_month', 'Last month'],
