@@ -22,7 +22,7 @@ const DIMENSIONS = { title: 'Role and title', leadership: 'Leadership and experi
 // List fields are edited as free text and split only when saved, so spaces and
 // new lines can be typed normally.
 const LIST_FIELDS = [['titles', 'Target Titles'], ['locations', 'Preferred Locations'], ['employment_types', 'Employment Types'], ['keywords', 'Matching Keywords']];
-const CANDIDATE_FIELDS = [['skills', 'Your Skills'], ['certifications', 'Your Certifications and Degrees'], ['industries', 'Industries You Have Worked In']];
+const CANDIDATE_FIELDS = [['skills', 'Your Skills'], ['certifications', 'Your Certifications and Degrees'], ['industries', 'Industries (leave empty if any industry is fine)']];
 const toText = (items) => (items || []).join('\n');
 const toList = (value) => value.split('\n').map((item) => item.trim()).filter(Boolean);
 

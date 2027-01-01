@@ -43,9 +43,18 @@ test('a certification alternative the candidate holds is accepted', () => {
   assert.deepEqual(scoreJobMatch(job, profile).essential_gaps, []);
 });
 
-test('mandatory industry experience that is not listed is a gap', () => {
-  assert.match(scores.bankingCiso.essential_gaps.join(), /Banking/);
-  assert.notEqual(scores.bankingCiso.recommendation, 'APPLY');
+test('with no industries listed, any industry is fine', () => {
+  assert.deepEqual(scores.bankingCiso.essential_gaps, []);
+  assert.equal(scores.bankingCiso.score, scores.ciso.score);
+  assert.equal(scores.bankingCiso.dimensions.industry.score, 10);
+  assert.match(scores.bankingCiso.weak.join(), /Banking.*not counted against you/);
+});
+
+test('with industries listed, a different mandatory industry is a gap', () => {
+  const listed = { ...profile, candidate: { ...profile.candidate, industries: ['Manufacturing'] } };
+  const result = scoreJobMatch(jobs.bankingCiso, listed);
+  assert.match(result.essential_gaps.join(), /Banking/);
+  assert.notEqual(result.recommendation, 'APPLY');
 });
 
 test('nothing is credited to a candidate with an empty background', () => {
