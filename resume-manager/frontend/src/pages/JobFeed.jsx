@@ -19,9 +19,9 @@ const RECOMMENDATIONS = {
   SKIP: ['Skip', 'bg-slate-100 text-slate-700']
 };
 const SCREENS = {
-  STRONG: ['Strong title', 'bg-indigo-100 text-indigo-800'],
-  POSSIBLE: ['Possible', 'bg-sky-50 text-sky-800'],
-  WEAK: ['Weak title', 'bg-slate-100 text-slate-600']
+  STRONG: ['Title match', 'bg-indigo-100 text-indigo-800'],
+  POSSIBLE: ['Possible title match', 'bg-sky-50 text-sky-800'],
+  WEAK: ['Weak title match', 'bg-slate-100 text-slate-600']
 };
 const SOURCES = { MANUAL: 'Imported by you', LINKEDIN: 'LinkedIn alert', INDEED: 'Indeed alert', IIMJOBS: 'iimjobs alert', HIRIST: 'hirist alert', NAUKRI: 'Naukri alert', GOOGLE_ALERTS: 'Google Alert', GREENHOUSE: 'Career page', LEVER: 'Career page', ASHBY: 'Career page', SMARTRECRUITERS: 'Career page' };
 const DIMENSIONS = { title: 'Role and title', leadership: 'Leadership and experience', technical: 'Technical skills', security: 'Cybersecurity and GRC', industry: 'Industry', location: 'Location', employment: 'Employment type' };
@@ -109,7 +109,7 @@ function JobCard({ job, busy, onStatus, onTransfer, onOpen, onDescribe, onDelete
           <p className="mt-1 text-sm text-slate-500">{[job.location, job.employment_type, job.posted_date, job.salary_text, SOURCES[job.source]].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={'rounded-full px-3 py-1 text-sm font-bold ' + colour}>{unscored ? `${label} · not scored` : `${job.match_score}% · ${label}`}</span>
+          {!(unscored && job.opportunity_id) && <span className={'rounded-full px-3 py-1 text-sm font-bold ' + colour}>{unscored ? `${label} · add description to score` : `${job.match_score}% · ${label}`}</span>}
           <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{STATUS_LABELS[job.status] || job.status}</span>
         </div>
       </div>
