@@ -7,6 +7,7 @@
 
 
 import { parseResumeContextSections, findUnsupportedNumbers, validateResumePreservation } from './resume-preservation.js';
+import { handleJobFeed } from './job-feed.js';
 
 function validateAIContextExperience(context) {
   const parsed = parseResumeContextSections(context);
@@ -2459,6 +2460,10 @@ if (pathname === '/api/v1/profile' && method === 'PUT') {
       // -------------------------------------------------------------------------
       // 4. RESTful Route Routing Pipeline (Preserving Domain APIs & Safe Fallbacks)
       // -------------------------------------------------------------------------
+
+      // MODULE: JOB FEED (see job-feed.js)
+      const jobFeedResponse = await handleJobFeed(request, env, userId, headers);
+      if (jobFeedResponse) return jobFeedResponse;
 
       const resumeRootPattern = '/api/v1/resumes';
       const companyRootPattern = '/api/v1/companies';
