@@ -99,6 +99,9 @@ test('status changes, filters and search', async () => {
   for (const status of ['ADDED_TO_OPPORTUNITIES', 'NOPE', undefined]) {
     assert.equal((await call(env, 'owner', 'PATCH', `/api/v1/job-feed/${id}`, { status })).status, 400);
   }
+  // The job is still Skipped, so the default list leaves it out.
+  assert.equal((await call(env, 'owner', 'GET', '/api/v1/job-feed?q=acme')).data.jobs.length, 0);
+  await call(env, 'owner', 'PATCH', `/api/v1/job-feed/${id}`, { status: 'SAVED' });
   const long = 'a'.repeat(90);
   assert.equal((await call(env, 'owner', 'GET', `/api/v1/job-feed?q=${long}`)).data.jobs.length, 0);
   assert.equal((await call(env, 'owner', 'GET', '/api/v1/job-feed?q=acme')).data.jobs.length, 1);

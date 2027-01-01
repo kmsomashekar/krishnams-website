@@ -66,7 +66,7 @@ async function refreshBoard(env, userId, id, headers, fetcher) {
 
   // Only titles worth a look, and only those the feed does not already describe.
   const profile = await loadProfile(env, userId);
-  const { results } = await env.DB.prepare("SELECT title,company_name,source_url FROM job_feed_jobs WHERE user_id = ? AND description <> ''").bind(userId).all();
+  const { results } = await env.DB.prepare("SELECT title,company_name,source_url FROM job_feed_jobs WHERE user_id = ? AND (description <> '' OR deleted_at IS NOT NULL)").bind(userId).all();
   const knownLinks = new Set(results.map((r) => r.source_url));
   const company = companyKey(board.company_name);
   const knownTitles = new Set(results.filter((r) => companyKey(r.company_name) === company).map((r) => normalizeText(r.title)));
