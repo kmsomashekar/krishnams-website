@@ -15,6 +15,7 @@ import {
   formatDay,
   getMatchScore,
   greeting,
+  outreachChannels,
   readyToApply,
   upcomingInterviews,
 } from '../lib/dashboard';
@@ -168,7 +169,7 @@ export default function Dashboard() {
       ? 'No interviews booked yet.'
       : `You have ${interviews.length} ${interviews.length === 1 ? 'interview' : 'interviews'} coming up.`;
 
-  const channels = Object.entries(outreach?.breakdown || {}).filter(([, count]) => count > 0);
+  const channels = outreachChannels(outreach?.breakdown);
 
   return (
     <div className="space-y-5">
@@ -208,17 +209,22 @@ export default function Dashboard() {
             </select>
           </div>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Stat value={countApplications(opportunities, period, now)} label="Applications sent" />
           <Stat value={isDetailsLoading ? '...' : countInterviews(opportunities, details, period, now)} label="Interviews" />
-          <Stat
-            value={isOutreachLoading ? '...' : outreach?.total_people_contacted ?? '—'}
-            label="Outreach summary"
-            note={channels.length > 0 ? channels.map(([channel, count]) => `${channel}: ${count}`).join(' · ') : 'People contacted'}
-            to="/outreach"
-          />
           <Stat value={isDetailsLoading ? '...' : average === null ? '—' : `${average}%`} label="Average ATS match" note="All roles, any period" />
         </div>
+        <Link to="/outreach" className="block mt-2 rounded-lg bg-slate-50 px-4 py-3 hover:ring-2 hover:ring-indigo-300">
+          <div className="text-xs font-semibold text-slate-600">Outreach summary</div>
+          <div className="grid grid-cols-3 sm:flex sm:items-end gap-x-8 gap-y-2 mt-1">
+            <div className="col-span-3">
+              <OutreachFigure value={isOutreachLoading ? '...' : outreach?.total_people_contacted ?? '—'} label="People contacted" />
+            </div>
+            {channels.map(({ channel, label, count }) => (
+              <OutreachFigure key={channel} value={isOutreachLoading ? '...' : outreach ? count : '—'} label={label} />
+            ))}
+          </div>
+        </Link>
       </section>
 
       {(nextInterview || followUp || toApply) && (
@@ -380,18 +386,21 @@ function AttentionCard({ accent, labelTone, label, opportunityId, company, role,
   );
 }
 
-function Stat({ value, label, note, to }) {
-  const content = (
-    <>
+function Stat({ value, label, note }) {
+  return (
+    <div className="rounded-lg bg-slate-50 px-4 py-3">
       <div className="text-xs font-semibold text-slate-600">{label}</div>
       <div className="text-3xl font-bold text-slate-900 mt-1">{value}</div>
       {note && <div className="text-xs text-slate-500 mt-1">{note}</div>}
-    </>
+    </div>
   );
-  const tile = 'block rounded-lg bg-slate-50 px-4 py-3';
-  return to ? (
-    <Link to={to} className={`${tile} hover:ring-2 hover:ring-indigo-300`}>{content}</Link>
-  ) : (
-    <div className={tile}>{content}</div>
+}
+
+function OutreachFigure({ value, label }) {
+  return (
+    <div>
+      <div className="text-2xl font-bold text-slate-900">{value}</div>
+      <div className="text-xs text-slate-600">{label}</div>
+    </div>
   );
 }
