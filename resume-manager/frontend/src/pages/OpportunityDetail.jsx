@@ -3,6 +3,9 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { jsPDF } from "jspdf";
 import AddToCalendar from '../components/AddToCalendar';
+import ApplyPack from '../components/ApplyPack';
+import ReferralContacts from '../components/ReferralContacts';
+import { api } from '../lib/api';
 
 // Status labels for opportunity tracking
 const OPPORTUNITY_STATUS_LABELS = {
@@ -216,6 +219,13 @@ export default function OpportunityDetail() {
       setRequirementConfirmationDrafts({});
       queryClient.invalidateQueries({ queryKey: ['opportunity-details', opportunityId] });
     }
+  });
+
+  // "Who do I know there?"
+  const { data: referrals } = useQuery({
+    queryKey: ['referral-contacts', opportunity?.company?.name],
+    queryFn: () => api('/api/v1/assist/contacts?company=' + encodeURIComponent(opportunity.company.name)),
+    enabled: Boolean(opportunity?.company?.name)
   });
 
   const {
@@ -819,6 +829,10 @@ console.log(
               </div>
             </div>
           </div>
+
+          {company?.name && <ReferralContacts contacts={referrals?.contacts} jobTitle={job_title} companyName={company.name} />}
+
+          <ApplyPack key={opportunityId} opportunityId={opportunityId} />
 
           {/* Notes */}
           <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6">

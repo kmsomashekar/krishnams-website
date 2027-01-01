@@ -1,4 +1,5 @@
 // frontend/src/pages/Settings.jsx
+import DailyEmail from '../components/DailyEmail';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -169,6 +170,8 @@ export default function Settings() {
             </Link>
           </div>
         )}
+
+{user && user.role === 'ADMIN' && <DailyEmail />}
 
 {/* Candidate Profile */}
 <div className="bg-white shadow rounded-lg p-6 border border-gray-200">

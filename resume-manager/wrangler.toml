@@ -30,7 +30,7 @@ bucket_name = "resume-manager-dev"
 
 [env.prod]
 name = "resume-manager-prod"
-vars = { ENVIRONMENT = "production", JOB_ALERT_DOMAIN = "krishnams.com" }
+vars = { ENVIRONMENT = "production", JOB_ALERT_DOMAIN = "krishnams.com", DIGEST_FROM = "digest@krishnams.com" }
 
 routes = [
   { pattern = "jobsearch.krishnams.com", custom_domain = true }
@@ -50,3 +50,11 @@ database_id = "583cc1da-6c72-4ad2-b9fd-15e483c1159f"
 [[env.prod.r2_buckets]]
 binding = "BUCKET"
 bucket_name = "resume-manager-prod"
+
+# Daily email at 01:30 UTC (7:00 AM India). It goes to the owner's sign-in
+# address, which must be a verified destination address in Cloudflare.
+[[env.prod.send_email]]
+name = "DIGEST_EMAIL"
+
+[env.prod.triggers]
+crons = ["30 1 * * *"]

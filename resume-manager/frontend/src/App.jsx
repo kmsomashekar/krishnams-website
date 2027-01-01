@@ -17,6 +17,8 @@ import JDAnalyzer from './pages/JDAnalyzer.jsx';
 import ResumeFineTuning from './pages/ResumeFineTuning.jsx';
 import Outreach from './pages/Outreach.jsx';
 import Settings from './pages/Settings';
+import Insights from './pages/Insights.jsx';
+import { sharedPost } from './lib/share';
 
 function LoadingScreen() {
   return (
@@ -39,7 +41,7 @@ function PublicRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) return <LoadingScreen />;
-  if (isAuthenticated) return <Navigate to="/dashboard" replace />;
+  if (isAuthenticated) return <Navigate to={sharedPost() ? '/job-feed' : '/dashboard'} replace />;
 
   return children;
 }
@@ -77,6 +79,8 @@ export default function App() {
           >
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/share" element={<Navigate to="/job-feed" replace />} />
+            <Route path="/insights" element={<Insights />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/jd-analyzer" element={<JDAnalyzer />} />
             <Route path="/job-feed" element={<JobFeed />} />

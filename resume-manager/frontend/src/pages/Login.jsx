@@ -1,3 +1,4 @@
+import { sharedPost } from '../lib/share';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -22,7 +23,7 @@ export default function Login() {
       if (result && result.mfa_required) {
         setMfaChallenge(result.challenge);
       } else {
-        navigate('/dashboard', { replace: true });
+        navigate(sharedPost() ? '/job-feed' : '/dashboard', { replace: true });
       }
     } catch (err) {
       setError(err.message || 'Invalid email or password.');
@@ -37,7 +38,7 @@ export default function Login() {
     setSubmitting(true);
     try {
       await verifyMfa(mfaChallenge, totpCode);
-      navigate('/dashboard', { replace: true });
+      navigate(sharedPost() ? '/job-feed' : '/dashboard', { replace: true });
     } catch (err) {
       setError(err.message || 'Invalid verification code.');
       // If challenge is expired/invalid/exhausted, allow resetting state back to password login if appropriate
