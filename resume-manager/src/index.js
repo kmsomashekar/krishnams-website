@@ -8,6 +8,8 @@
 
 import { parseResumeContextSections, findUnsupportedNumbers, validateResumePreservation } from './resume-preservation.js';
 import { handleJobFeed } from './job-feed.js';
+import { handleJobSources } from './job-sources.js';
+import { receiveJobAlert } from './job-alerts.js';
 
 function validateAIContextExperience(context) {
   const parsed = parseResumeContextSections(context);
@@ -1264,6 +1266,11 @@ function buildCorsHeaders(request, env) {
 }
 
 export default {
+  // Cloudflare Email Routing delivers forwarded job alerts here.
+  async email(message, env) {
+    await receiveJobAlert(message, env);
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -2461,7 +2468,9 @@ if (pathname === '/api/v1/profile' && method === 'PUT') {
       // 4. RESTful Route Routing Pipeline (Preserving Domain APIs & Safe Fallbacks)
       // -------------------------------------------------------------------------
 
-      // MODULE: JOB FEED (see job-feed.js)
+      // MODULE: JOB FEED (see job-sources.js and job-feed.js)
+      const jobSourcesResponse = await handleJobSources(request, env, userId, headers);
+      if (jobSourcesResponse) return jobSourcesResponse;
       const jobFeedResponse = await handleJobFeed(request, env, userId, headers);
       if (jobFeedResponse) return jobFeedResponse;
 

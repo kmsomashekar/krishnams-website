@@ -30,7 +30,7 @@ bucket_name = "resume-manager-dev"
 
 [env.prod]
 name = "resume-manager-prod"
-vars = { ENVIRONMENT = "production" }
+vars = { ENVIRONMENT = "production", JOB_ALERT_DOMAIN = "krishnams.com" }
 
 routes = [
   { pattern = "jobsearch.krishnams.com", custom_domain = true }

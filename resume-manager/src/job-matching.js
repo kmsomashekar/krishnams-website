@@ -288,6 +288,42 @@ function scoreEmployment(jobType, title, wanted) {
 }
 
 // ---------------------------------------------------------------------------
+// Quick screen
+// ---------------------------------------------------------------------------
+
+// For postings known only by title and location (job alert emails). It is a
+// first filter, deliberately not a match score.
+export function screenJob(job, profile) {
+  const title = scoreTitle(job.title, list(profile?.titles));
+  const location = scoreLocation(job.location, list(profile?.locations), '');
+  const anywhere = /^(india|anywhere)\b/.test(normalizeText(job.location));
+  const placeFits = anywhere || ['preferred', 'remote', 'unknown'].includes(location.kind);
+
+  let level = 'WEAK';
+  if (title.ratio >= 0.85) level = placeFits ? 'STRONG' : 'POSSIBLE';
+  else if (title.ratio >= 0.4) level = 'POSSIBLE';
+
+  const titleNote = {
+    exact: 'Title is one of your target roles.',
+    leadership: 'Leadership title in your target area.',
+    near: 'Title sits just below Head or Director level.',
+    manager: 'Manager or individual-lead title, below your target level.',
+    junior: 'Individual contributor title, well below your target level.',
+    unrelated: 'Title is outside your target IT, security and GRC roles.'
+  }[title.kind];
+  return { screen: level, reasons: [titleNote, ...(placeFits ? [] : ['Location is not one of your preferred cities.'])] };
+}
+
+// One spelling per city, so "Bangalore" and "Bengaluru, Karnataka" compare equal.
+export function cityKey(location) {
+  const where = pad(location);
+  const group = CITY_ALIASES.find((names) => names.some((name) => hasTerm(where, name)));
+  return group ? group[0] : where.trim();
+}
+
+export const isIndia = (location) => INDIA.test(pad(location));
+
+// ---------------------------------------------------------------------------
 // Scoring
 // ---------------------------------------------------------------------------
 

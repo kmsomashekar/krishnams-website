@@ -46,13 +46,13 @@ jobs:
         working-directory: resume-manager/frontend
         run: npm run build
 
-      - name: Run frontend tests
-        working-directory: resume-manager/frontend
-        run: npm test
-
       - name: Install Worker dependencies
         working-directory: resume-manager
         run: npm ci
+
+      - name: Run frontend tests
+        working-directory: resume-manager/frontend
+        run: npm test
 
       - name: Validate Cloudflare credentials
         shell: bash
