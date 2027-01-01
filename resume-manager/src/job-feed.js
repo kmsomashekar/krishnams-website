@@ -1,7 +1,7 @@
 // Job Feed API: search profile, manual import, duplicate detection, status
 // changes and transfer to Opportunities. Every query is scoped to the user.
 
-import { normalizeText, scoreJobMatch } from './job-matching.js';
+import { cityKey, normalizeText, scoreJobMatch, screenJob } from './job-matching.js';
 
 const ROOT = '/api/v1/job-feed';
 const PROFILES = `${ROOT}/profiles`;
@@ -30,22 +30,22 @@ const OWNER_CANDIDATE = {
 };
 const EMPTY_CANDIDATE = { years_experience: null, skills: [], certifications: [], industries: [] };
 
-class InputError extends Error {}
+export class InputError extends Error {}
 
-const json = (data, headers, status = 200) => new Response(JSON.stringify({ success: true, data }), { status, headers });
-const failure = (code, message, status, headers) => new Response(JSON.stringify({ success: false, error: { code, message } }), { status, headers });
+export const json = (data, headers, status = 200) => new Response(JSON.stringify({ success: true, data }), { status, headers });
+export const failure = (code, message, status, headers) => new Response(JSON.stringify({ success: false, error: { code, message } }), { status, headers });
 const parseJson = (value, fallback) => {
   try { return JSON.parse(value) ?? fallback; } catch (_) { return fallback; }
 };
 
-async function readBody(request) {
+export async function readBody(request) {
   let body;
   try { body = await request.json(); } catch (_) { throw new InputError('Request payload must be a valid JSON object.'); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new InputError('Request payload must be a valid JSON object.');
   return body;
 }
 
-function text(value, name, max, { required = false } = {}) {
+export function text(value, name, max, { required = false } = {}) {
   if (value !== undefined && value !== null && typeof value !== 'string') throw new InputError(`${name} must be text.`);
   const result = (value ?? '').trim();
   if (required && !result) throw new InputError(`${name} is required.`);
@@ -93,7 +93,7 @@ export function canonicalUrl(url) {
   return `${host}${parsed.pathname.replace(/\/+$/, '')}${query ? `?${query}` : ''}`;
 }
 
-const companyKey = (name) => normalizeText(name).replace(/( (private|pvt|limited|ltd|inc|llc|llp|plc|gmbh|corporation|corp))+$/g, '');
+export const companyKey = (name) => normalizeText(name).replace(/( (private|pvt|limited|ltd|inc|llc|llp|plc|gmbh|corporation|corp))+$/g, '');
 
 async function sha256(value) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
@@ -120,6 +120,17 @@ async function findDuplicate(env, userId, job, key, url) {
   }) ?? null;
 }
 
+// A full score needs the description; without one a job only gets a screen.
+const assess = (job, profile) => (job.description
+  ? { score: scoreJobMatch(job, profile) }
+  : { score: null, screen: screenJob(job, profile) });
+const assessed = (job, profile) => {
+  const result = assess(job, profile);
+  return result.screen
+    ? { match_score: null, details: result.screen }
+    : { match_score: result.score.score, details: result.score };
+};
+
 // ---------------------------------------------------------------------------
 // Search profile
 // ---------------------------------------------------------------------------
@@ -142,7 +153,7 @@ function presentProfile(row) {
 
 const selectProfile = (env, userId) => env.DB.prepare('SELECT * FROM job_search_profiles WHERE user_id = ? AND is_active = 1 LIMIT 1').bind(userId).first();
 
-async function loadProfile(env, userId) {
+export async function loadProfile(env, userId) {
   let row = await selectProfile(env, userId);
   if (!row) {
     const owner = await env.DB.prepare('SELECT is_owner FROM users WHERE id = ?').bind(userId).first();
@@ -181,11 +192,16 @@ async function saveProfile(env, userId, body) {
     .bind(profile.name, ...LIST_FIELDS.map((f) => JSON.stringify(profile[f])), JSON.stringify(profile.candidate),
       profile.min_match_score, profile.max_applicants, profile.immediate_joiner_priority ? 1 : 0, now, profile.id, userId)];
 
-  // Scores reflect the profile, so a profile change re-scores the feed.
+  // Scores reflect the profile, so a profile change re-scores the feed. One
+  // statement carries all the rows, which keeps within D1's per-request limits.
   const { results } = await env.DB.prepare('SELECT id,title,location,employment_type,description,applicant_count FROM job_feed_jobs WHERE user_id = ?').bind(userId).all();
-  for (const job of results) {
-    const match = scoreJobMatch(job, profile);
-    statements.push(env.DB.prepare('UPDATE job_feed_jobs SET match_score=?,match_details_json=? WHERE id=? AND user_id=?').bind(match.score, JSON.stringify(match), job.id, userId));
+  if (results.length) {
+    const rows = results.map((job) => {
+      const { match_score, details } = assessed(job, profile);
+      return { id: job.id, score: match_score, details: JSON.stringify(details) };
+    });
+    statements.push(env.DB.prepare(`UPDATE job_feed_jobs SET match_score = json_extract(r.value,'$.score'), match_details_json = json_extract(r.value,'$.details') FROM json_each(?) AS r WHERE job_feed_jobs.id = json_extract(r.value,'$.id') AND job_feed_jobs.user_id = ?`)
+      .bind(JSON.stringify(rows), userId));
   }
   await env.DB.batch(statements);
   return { profile: { ...profile, updated_at: now }, rescored: results.length };
@@ -213,10 +229,13 @@ async function listJobs(env, userId, params) {
   const all = results.map(presentJob);
   const jobs = all.filter((job) =>
     (status === 'ALL' || job.status === status)
-    && (job.match_score ?? 0) >= minScore
+    && (!minScore || (job.match_score ?? 0) >= minScore)
     && (!query || [job.title, job.company_name, job.location].some((v) => (v || '').toLowerCase().includes(query))));
   // Crowded postings go to the bottom; the sort is otherwise unchanged.
-  jobs.sort((a, b) => Number(Boolean(a.match_details.deprioritised)) - Number(Boolean(b.match_details.deprioritised)));
+  // Unscored jobs are ranked by their screen; skipped ones go last.
+  const rank = (job) => job.match_score ?? ({ STRONG: 75, POSSIBLE: 50 }[job.match_details.screen] ?? 10);
+  const sunk = (job) => (job.status === 'SKIPPED' ? 2 : job.match_details.deprioritised ? 1 : 0);
+  jobs.sort((a, b) => sunk(a) - sunk(b) || rank(b) - rank(a));
   return {
     jobs: jobs.slice(0, 300),
     summary: {
@@ -224,6 +243,7 @@ async function listJobs(env, userId, params) {
       new: all.filter((j) => j.status === 'NEW').length,
       saved: all.filter((j) => j.status === 'SAVED').length,
       strong: all.filter((j) => (j.match_score ?? 0) >= profile.min_match_score).length,
+      unscored: all.filter((j) => j.match_score === null && j.match_details.screen === 'STRONG' && j.status === 'NEW').length,
       threshold: profile.min_match_score
     }
   };
@@ -264,6 +284,79 @@ async function importJob(env, userId, body, headers) {
   return json({ id, match_score: match.score, match_details: match, created: true }, headers, 201);
 }
 
+// ---------------------------------------------------------------------------
+// Discovered jobs (alert emails and career boards)
+// ---------------------------------------------------------------------------
+
+const roleKey = (job) => [companyKey(job.company_name), normalizeText(job.title), cityKey(job.location)].join('|');
+
+// Adds the jobs that are not in the feed yet. A job already there without a
+// description gains one if this copy has it. Weak title matches are stored as
+// Skipped: out of the way, but never lost.
+export async function addDiscoveredJobs(env, userId, source, found) {
+  const profile = await loadProfile(env, userId);
+  const { results } = await env.DB.prepare("SELECT id,title,company_name,location,source_url,description = '' AS bare FROM job_feed_jobs WHERE user_id = ?").bind(userId).all();
+  const byRole = new Map(results.map((row) => [roleKey(row), row]));
+  const byLink = new Set(results.map((row) => canonicalUrl(row.source_url)).filter(Boolean));
+  const now = new Date().toISOString();
+  const inserts = [];
+  const updates = [];
+  const tally = { added: 0, updated: 0, duplicates: 0, set_aside: 0 };
+
+  for (const item of found) {
+    const job = {
+      title: item.title.slice(0, 300),
+      company_name: item.company_name.slice(0, 300),
+      location: (item.location || '').slice(0, 300),
+      employment_type: (item.employment_type || '').slice(0, 100),
+      description: (item.description || '').slice(0, 20000),
+      applicant_count: null
+    };
+    const url = item.source_url ? new URL(item.source_url).href : null;
+    const existing = byRole.get(roleKey(job));
+    const { match_score, details } = assessed(job, profile);
+    if (existing && existing.bare && job.description && existing.id) {
+      updates.push(env.DB.prepare("UPDATE job_feed_jobs SET description=?,match_score=?,match_details_json=?,source_url=COALESCE(source_url,?),updated_at=? WHERE id=? AND user_id=? AND description=''")
+        .bind(job.description, match_score, JSON.stringify(details), url, now, existing.id, userId));
+      existing.bare = 0;
+      tally.updated += 1;
+      continue;
+    }
+    if (existing || (url && byLink.has(canonicalUrl(url)))) { tally.duplicates += 1; continue; }
+
+    const weak = details.screen === 'WEAK';
+    const id = crypto.randomUUID();
+    inserts.push({
+      id, ...job, source_url: url, salary_text: item.salary_text || null, match_score,
+      details: JSON.stringify(details), status: weak ? 'SKIPPED' : 'NEW', key: await fingerprint(job)
+    });
+    byRole.set(roleKey(job), { bare: job.description ? 0 : 1 });
+    if (url) byLink.add(canonicalUrl(url));
+    if (weak) tally.set_aside += 1; else tally.added += 1;
+  }
+
+  const statements = [...updates];
+  if (inserts.length) {
+    const field = (name) => `json_extract(value,'$.${name}')`;
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO job_feed_jobs (id,user_id,profile_id,title,company_name,location,employment_type,source,source_url,description,salary_text,match_score,match_details_json,status,duplicate_key,created_at,updated_at) SELECT ${field('id')},?,?,${field('title')},${field('company_name')},NULLIF(${field('location')},''),NULLIF(${field('employment_type')},''),?,${field('source_url')},${field('description')},${field('salary_text')},${field('match_score')},${field('details')},${field('status')},${field('key')},?,? FROM json_each(?)`)
+      .bind(userId, profile.id, source, now, now, JSON.stringify(inserts)));
+  }
+  if (statements.length) await env.DB.batch(statements);
+  return tally;
+}
+
+// Pasting the description of a job turns its screen into a full score.
+async function setDescription(env, userId, id, body, headers) {
+  const description = text(body.description, 'Job description', 50000, { required: true });
+  const job = await findJob(env, userId, id);
+  if (!job) return failure('NOT_FOUND', 'Job not found.', 404, headers);
+  if (job.opportunity_id) return failure('CONFLICT', 'This job is already in Opportunities; update it there.', 409, headers);
+  const match = scoreJobMatch({ ...job, description }, await loadProfile(env, userId));
+  await env.DB.prepare('UPDATE job_feed_jobs SET description=?,match_score=?,match_details_json=?,updated_at=? WHERE id=? AND user_id=?')
+    .bind(description, match.score, JSON.stringify(match), new Date().toISOString(), id, userId).run();
+  return json({ id, match_score: match.score, match_details: match }, headers);
+}
+
 const findJob = (env, userId, id) => env.DB.prepare('SELECT * FROM job_feed_jobs WHERE id = ? AND user_id = ?').bind(id, userId).first();
 
 async function setStatus(env, userId, id, body, headers) {
@@ -298,9 +391,9 @@ async function addToOpportunities(env, userId, id, headers) {
   statements.push(
     env.DB.prepare(`INSERT INTO opportunities (id,user_id,company_id,resume_version_id,job_title,status,priority,application_url,date_identified,date_applied,notes,created_at,updated_at) SELECT ?,?,?,NULL,?,'CONSIDERING',3,?,?,NULL,?,?,? WHERE ${unlinked}`)
       .bind(opportunityId, userId, companyId, job.title, job.source_url, now.slice(0, 10),
-        `Imported from Job Feed. Match score: ${job.match_score ?? 'N/A'}%.`, now, now, id, userId),
-    env.DB.prepare(`INSERT INTO job_descriptions (id,opportunity_id,raw_text,extracted_skills,created_at) SELECT ?,?,?,NULL,? WHERE ${unlinked}`)
-      .bind(crypto.randomUUID(), opportunityId, job.description, now, id, userId),
+        job.match_score === null ? 'Imported from Job Feed without a description.' : `Imported from Job Feed. Match score: ${job.match_score}%.`, now, now, id, userId),
+    ...(job.description ? [env.DB.prepare(`INSERT INTO job_descriptions (id,opportunity_id,raw_text,extracted_skills,created_at) SELECT ?,?,?,NULL,? WHERE ${unlinked}`)
+      .bind(crypto.randomUUID(), opportunityId, job.description, now, id, userId)] : []),
     env.DB.prepare("UPDATE job_feed_jobs SET status='ADDED_TO_OPPORTUNITIES',opportunity_id=?,updated_at=? WHERE id=? AND user_id=? AND opportunity_id IS NULL")
       .bind(opportunityId, now, id, userId)
   );
@@ -329,7 +422,11 @@ export async function handleJobFeed(request, env, userId, headers) {
     } else if (ADD.test(pathname)) {
       if (method === 'POST') return await addToOpportunities(env, userId, pathname.match(ADD)[1], headers);
     } else if (ITEM.test(pathname)) {
-      if (method === 'PATCH') return await setStatus(env, userId, pathname.match(ITEM)[1], await readBody(request), headers);
+      if (method === 'PATCH') {
+        const body = await readBody(request);
+        const change = body.description === undefined ? setStatus : setDescription;
+        return await change(env, userId, pathname.match(ITEM)[1], body, headers);
+      }
     }
     return failure('NOT_FOUND', 'Endpoint not found.', 404, headers);
   } catch (error) {

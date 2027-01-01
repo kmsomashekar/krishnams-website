@@ -17,6 +17,7 @@
     "workerd@1.20260714.1": true
   },
   "dependencies": {
-    "jspdf": "^4.2.1"
+    "jspdf": "^4.2.1",
+    "postal-mime": "4.3.1"
   }
 }
