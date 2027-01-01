@@ -8,7 +8,9 @@
 
 import { parseResumeContextSections, findUnsupportedNumbers, validateResumePreservation } from './resume-preservation.js';
 import { handleJobFeed } from './job-feed.js';
-import { closeUnansweredApplications } from './no-response.js';
+import { closeUnansweredApplications, daysUntilNoResponse } from './no-response.js';
+import { updateOpportunityStatus } from './application-date.js';
+import { dueFollowUps } from './follow-ups.js';
 import { handleJobSources } from './job-sources.js';
 import { receiveJobAlert } from './job-alerts.js';
 
@@ -2603,6 +2605,16 @@ if (pathname === '/api/v1/profile' && method === 'PUT') {
           date.getUTCFullYear() === year &&
           date.getUTCMonth() === month - 1 &&
           date.getUTCDate() === day
+        );
+      }
+
+      if (pathname === '/api/v1/outreach/follow-ups' && method === 'GET') {
+        if (!userId) {
+          return buildErrorResponse('UNAUTHORIZED', "Authentication required.", 401, headers);
+        }
+        return new Response(
+          JSON.stringify({ success: true, data: { follow_ups: await dueFollowUps(env, userId) } }),
+          { status: 200, headers }
         );
       }
 
@@ -5432,7 +5444,9 @@ if (atsMatch) {
       if (pathname === opportunityRootPattern && method === 'GET') {
         await closeUnansweredApplications(env, userId);
         const { results } = await env.DB.prepare(
-          `SELECT o.id, c.name AS company_name, o.job_title, o.status, o.priority, o.date_applied, o.updated_at
+          `SELECT o.id, c.name AS company_name, o.job_title, o.status, o.priority, o.date_applied, o.updated_at,
+                  o.created_at, o.date_identified, o.application_url, o.notes,
+                  EXISTS (SELECT 1 FROM interviews i WHERE i.opportunity_id = o.id) AS has_interview
            FROM opportunities o
            JOIN companies c ON o.company_id = c.id
            LEFT JOIN job_descriptions jd ON jd.opportunity_id = o.id
@@ -5442,8 +5456,10 @@ if (atsMatch) {
         .bind(userId)
         .all();
 
+        const opportunities = results.map((row) => ({ ...row, no_response_in_days: daysUntilNoResponse(row) }));
+
         return new Response(
-          JSON.stringify({ success: true, data: { opportunities: results } }),
+          JSON.stringify({ success: true, data: { opportunities } }),
           { status: 200, headers }
         );
       }
@@ -5466,26 +5482,14 @@ if (atsMatch) {
           return buildErrorResponse('INVALID_INPUT', `Invalid status value provided. Allowed values: ${allowedStatuses.join(', ')}`, 400, headers);
         }
 
-        const opportunity = await env.DB.prepare(
-          `SELECT id FROM opportunities WHERE id = ? AND user_id = ?`
-        )
-        .bind(opportunityId, userId)
-        .first();
+        const updated = await updateOpportunityStatus(env, userId, opportunityId, status);
 
-        if (!opportunity) {
+        if (!updated) {
           return buildErrorResponse('NOT_FOUND', "The targeted opportunity does not exist or access rights are restricted.", 404, headers);
         }
 
-        const now = new Date().toISOString();
-
-        await env.DB.prepare(
-          `UPDATE opportunities SET status = ?, updated_at = ? WHERE id = ? AND user_id = ?`
-        )
-        .bind(status, now, opportunityId, userId)
-        .run();
-
         return new Response(
-          JSON.stringify({ success: true, data: { id: opportunityId, status, updated_at: now } }),
+          JSON.stringify({ success: true, data: updated }),
           { status: 200, headers }
         );
       }

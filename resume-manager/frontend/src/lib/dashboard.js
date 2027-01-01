@@ -15,6 +15,7 @@ export const PIPELINE_STATUSES = ['CONSIDERING', 'APPLIED', 'UNDER_REVIEW', 'INT
 export const CLOSED_STATUSES = ['REJECTED', 'INTERVIEWED_NOT_SELECTED', 'NO_RESPONSE'];
 
 export const FOLLOW_UP_AFTER_DAYS = 14;
+export const CLOSING_SOON_DAYS = 14;
 export const STRONG_MATCH_SCORE = 75;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -185,4 +186,12 @@ export function greeting(now = new Date()) {
   if (hour < 12) return 'Good morning';
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
+}
+
+// The warning for an application about to move to No Response, or null.
+export function closingSoon(opportunity) {
+  const days = opportunity?.no_response_in_days;
+  if (typeof days !== 'number' || days > CLOSING_SOON_DAYS) return null;
+  if (days === 0) return 'Moves to No Response today';
+  return `Moves to No Response in ${days} ${days === 1 ? 'day' : 'days'}`;
 }
