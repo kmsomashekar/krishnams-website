@@ -9,6 +9,7 @@ import {
   countInterviews,
   followUpCandidate,
   getPeriodBounds,
+  outreachChannels,
   readyToApply,
   upcomingInterviews,
 } from '../frontend/src/lib/dashboard.js';
@@ -112,4 +113,9 @@ test('interviews are counted by date in the period, without cancelled ones', () 
   const list = [opp('a', 'INTERVIEWING')];
   assert.equal(countInterviews(list, details, 'last_month', now), 1);
   assert.equal(countInterviews(list, details, 'all_time', now), 2);
+});
+
+test('outreach always lists Email, LinkedIn and WhatsApp', () => {
+  const shown = outreachChannels({ LINKEDIN: 3, CALL: 1, PHONE: 0 }).map((c) => `${c.label} ${c.count}`);
+  assert.deepEqual(shown, ['Email 0', 'LinkedIn 3', 'WhatsApp 0', 'Calls 1']);
 });

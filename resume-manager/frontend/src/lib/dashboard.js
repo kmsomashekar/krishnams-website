@@ -172,6 +172,14 @@ export function activityTitle({ type, title = '' }) {
   });
 }
 
+// Email, LinkedIn and WhatsApp always show, even at zero; other channels only once used.
+export function outreachChannels(breakdown = {}) {
+  const main = ['EMAIL', 'LINKEDIN', 'WHATSAPP'];
+  const labels = { EMAIL: 'Email', LINKEDIN: 'LinkedIn', WHATSAPP: 'WhatsApp', CALL: 'Calls', PHONE: 'Phone', REFERRAL: 'Referral', OTHER: 'Other' };
+  const extra = Object.keys(breakdown).filter((channel) => !main.includes(channel) && breakdown[channel] > 0);
+  return [...main, ...extra].map((channel) => ({ channel, label: labels[channel] || channel, count: breakdown[channel] || 0 }));
+}
+
 export function greeting(now = new Date()) {
   const hour = now.getHours();
   if (hour < 12) return 'Good morning';

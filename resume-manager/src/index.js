@@ -2716,6 +2716,7 @@ if (pathname === '/api/v1/profile' && method === 'PUT') {
           LINKEDIN: 0,
           WHATSAPP: 0,
           EMAIL: 0,
+          CALL: 0,
           PHONE: 0,
           REFERRAL: 0,
           OTHER: 0
