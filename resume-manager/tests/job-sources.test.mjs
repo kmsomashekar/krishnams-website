@@ -125,6 +125,22 @@ test('unknown addresses and senders add nothing, and Gmail confirmation is shown
   assert.deepEqual([box.confirm_code, box.confirm_url], ['123456789', 'https://mail-settings.google.com/mail/vf-abc123']);
 });
 
+test('older alerts forwarded together as attachments are all read', async () => {
+  const { env, db } = withDomain();
+  const to = await address(env, 'owner');
+  const inner = [
+    mime('jobalerts-noreply@linkedin.com', 'Jobs', 'text/plain', linkedin),
+    mime('info@iimjobs.com', 'Jobs', 'text/html', iimjobs),
+    mime('naukrialerts@naukri.com', 'Jobs', 'text/html', naukri),
+    mime('friend@example.com', 'Hi', 'text/plain', 'hello')
+  ];
+  const parts = inner.map((eml) => `--b\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename="a.eml"\r\n\r\n${eml}\r\n`).join('');
+  await deliver(env, to, `From: <me@example.com>\r\nSubject: Fwd\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nalerts\r\n${parts}--b--\r\n`);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM job_feed_jobs').get().n, 4);
+  const box = (await sources(env, 'owner', 'GET', '/api/v1/job-feed/mailbox')).data.mailbox;
+  assert.match(box.last_result, /LINKEDIN: 1 new.*IIMJOBS.*NAUKRI.*1 attached email/);
+});
+
 test('pasting a description scores the job, and a profile change keeps screens unscored', async () => {
   const { env, db } = withDomain();
   await deliver(env, await address(env, 'owner'), mime('jobalerts-noreply@linkedin.com', 'Jobs', 'text/plain', linkedin));

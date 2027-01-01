@@ -78,6 +78,7 @@ export default function JobSources({ api }) {
                 <li>Create a filter with the text below in the From field or search box, and choose Forward to this address.</li>
               </ol>
               <p className="select-all break-all rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs">{ALERT_SENDERS}</p>
+              <p>For alerts already in Gmail: search with the same text, select up to 10 emails, choose Forward as attachment from the three-dot menu, and send to the address above.</p>
               {mailbox.confirm_code && <p className="font-semibold">Gmail confirmation code: <span className="select-all">{mailbox.confirm_code}</span></p>}
               {mailbox.confirm_url && <p><a href={mailbox.confirm_url} target="_blank" rel="noreferrer" className="font-semibold text-indigo-700">Confirm forwarding in Google ↗</a></p>}
               <p className="text-slate-500">{mailbox.last_received_at ? `Last email ${new Date(mailbox.last_received_at).toLocaleString()}. ${mailbox.last_result}` : 'No email received yet.'}</p>

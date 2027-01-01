@@ -5,7 +5,9 @@
 import PostalMime from 'postal-mime';
 import { addDiscoveredJobs } from './job-feed.js';
 
-const MAX_EMAIL_BYTES = 1_000_000;
+// Room for a batch of older alerts forwarded together as attachments.
+const MAX_EMAIL_BYTES = 10_000_000;
+const MAX_ATTACHED_ALERTS = 50;
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', middot: '·', ndash: '–', mdash: '—' };
 const decodeEntities = (value) => value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code) => {
@@ -168,7 +170,8 @@ export async function receiveJobAlert(message, env) {
   if (!box) return message.setReject('Unknown address.');
   if (message.rawSize > MAX_EMAIL_BYTES) return message.setReject('Message too large.');
 
-  const mail = await PostalMime.parse(message.raw);
+  // Attached emails stay separate, so each keeps its own sender and body.
+  const mail = await PostalMime.parse(message.raw, { forceRfc822Attachments: true });
   const now = new Date().toISOString();
   const record = (result) => env.DB.prepare('UPDATE job_feed_mailboxes SET last_received_at=?,last_result=? WHERE token=?').bind(now, result, token).run();
 
@@ -179,9 +182,28 @@ export async function receiveJobAlert(message, env) {
     return;
   }
 
-  const alert = parseJobAlert({ from: mail.from?.address, text: mail.text, html: mail.html });
-  if (!alert) return record('Ignored an email that is not from a supported job site.');
-  if (!alert.jobs.length) return record(`Could not read any jobs from a ${alert.source} alert.`);
-  const tally = await addDiscoveredJobs(env, box.user_id, alert.source, alert.jobs);
-  return record(`${alert.source}: ${tally.added} new, ${tally.duplicates} already known, ${tally.set_aside} set aside as weak.`);
+  // Gmail's "Forward as attachment" is how alerts already in the inbox get in.
+  const attached = (mail.attachments ?? []).filter((part) => part.mimeType === 'message/rfc822').slice(0, MAX_ATTACHED_ALERTS);
+  const mails = attached.length
+    ? await Promise.all(attached.map((part) => PostalMime.parse(part.content)))
+    : [mail];
+
+  // Jobs are collected per site first, which keeps database requests few.
+  const bySource = new Map();
+  let unsupported = 0;
+  for (const each of mails) {
+    const alert = parseJobAlert({ from: each.from?.address, text: each.text, html: each.html });
+    if (!alert) unsupported += 1;
+    else bySource.set(alert.source, [...(bySource.get(alert.source) ?? []), ...alert.jobs]);
+  }
+
+  if (!bySource.size) return record('Ignored an email that is not from a supported job site.');
+  const results = [];
+  for (const [source, jobs] of bySource) {
+    if (!jobs.length) { results.push(`Could not read any jobs from a ${source} alert.`); continue; }
+    const tally = await addDiscoveredJobs(env, box.user_id, source, jobs);
+    results.push(`${source}: ${tally.added} new, ${tally.duplicates} already known, ${tally.set_aside} set aside as weak.`);
+  }
+  if (unsupported) results.push(`${unsupported} attached email(s) were not from a supported job site.`);
+  return record(results.join(' '));
 }
