@@ -37,6 +37,11 @@ export function getPeriodBounds(period, now = new Date()) {
   switch (period) {
     case 'all_time':
       return null;
+    // Dates are stored without a time, so "last 24 hours" covers yesterday and today.
+    case 'last_24h':
+      return { start: date(year, month, day - 1), end: date(year, month, day) };
+    case 'last_7':
+      return { start: date(year, month, day - 6), end: date(year, month, day) };
     case 'yesterday':
       return { start: date(year, month, day - 1), end: date(year, month, day - 1) };
     case 'this_week': {
@@ -62,6 +67,19 @@ export function countApplications(opportunities, period, now = new Date()) {
     const applied = item.date_applied?.split('T')[0];
     return Boolean(applied) && applied >= bounds.start && applied <= bounds.end;
   }).length;
+}
+
+// Interviews dated inside the period, including completed and upcoming ones but not cancelled ones.
+export function countInterviews(opportunities, details, period, now = new Date()) {
+  const bounds = getPeriodBounds(period, now);
+  return opportunities
+    .flatMap((item) => details.get(item.id)?.interviews || [])
+    .filter((iv) => {
+      if (iv.status === 'CANCELLED') return false;
+      if (!bounds) return true;
+      const day = iv.interview_date?.split('T')[0];
+      return Boolean(day) && day >= bounds.start && day <= bounds.end;
+    }).length;
 }
 
 export function getMatchScore(details, id) {
