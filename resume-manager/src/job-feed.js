@@ -212,7 +212,7 @@ async function saveProfile(env, userId, body) {
 // ---------------------------------------------------------------------------
 
 function presentJob(row) {
-  const { duplicate_key, match_details_json, user_id, ...job } = row;
+  const { duplicate_key, match_details_json, user_id, deleted_at, ...job } = row;
   // Deleting an Opportunity clears the link, so the job can be added again.
   if (job.status === 'ADDED_TO_OPPORTUNITIES' && !job.opportunity_id) job.status = 'REVIEWED';
   return { ...job, match_details: parseJson(match_details_json, {}) };
@@ -225,21 +225,24 @@ async function listJobs(env, userId, params) {
   const minScore = wholeNumber(params.get('min_score'), 'min_score', 0, 100) ?? 0;
 
   const profile = await loadProfile(env, userId);
-  const { results } = await env.DB.prepare('SELECT * FROM job_feed_jobs WHERE user_id = ? ORDER BY COALESCE(match_score,0) DESC, created_at DESC').bind(userId).all();
-  const all = results.map(presentJob);
-  const jobs = all.filter((job) =>
-    (status === 'ALL' || job.status === status)
+  const { results } = await env.DB.prepare('SELECT * FROM job_feed_jobs WHERE user_id = ? AND deleted_at IS NULL ORDER BY COALESCE(match_score,0) DESC, created_at DESC').bind(userId).all();
+  // Skipped jobs are shown only when asked for by status.
+  const everything = results.map(presentJob);
+  const all = everything.filter((job) => job.status !== 'SKIPPED');
+  const jobs = everything.filter((job) =>
+    (status === 'ALL' ? job.status !== 'SKIPPED' : job.status === status)
     && (!minScore || (job.match_score ?? 0) >= minScore)
     && (!query || [job.title, job.company_name, job.location].some((v) => (v || '').toLowerCase().includes(query))));
   // Crowded postings go to the bottom; the sort is otherwise unchanged.
-  // Unscored jobs are ranked by their screen; skipped ones go last.
+  // Unscored jobs are ranked by their screen.
   const rank = (job) => job.match_score ?? ({ STRONG: 75, POSSIBLE: 50 }[job.match_details.screen] ?? 10);
-  const sunk = (job) => (job.status === 'SKIPPED' ? 2 : job.match_details.deprioritised ? 1 : 0);
+  const sunk = (job) => (job.match_details.deprioritised ? 1 : 0);
   jobs.sort((a, b) => sunk(a) - sunk(b) || rank(b) - rank(a));
   return {
     jobs: jobs.slice(0, 300),
     summary: {
       total: all.length,
+      skipped: everything.length - all.length,
       new: all.filter((j) => j.status === 'NEW').length,
       saved: all.filter((j) => j.status === 'SAVED').length,
       strong: all.filter((j) => (j.match_score ?? 0) >= profile.min_match_score).length,
@@ -265,7 +268,12 @@ async function importJob(env, userId, body, headers) {
   const profile = await loadProfile(env, userId);
   const key = await fingerprint(job);
   const duplicate = () => failure('DUPLICATE_JOB', 'This job already exists in your Job Feed.', 409, headers);
-  if (await findDuplicate(env, userId, job, key, url)) return duplicate();
+  const found = await findDuplicate(env, userId, job, key, url);
+  if (found) {
+    // Importing a deleted job by hand is a request to have it back.
+    const removed = await env.DB.prepare('DELETE FROM job_feed_jobs WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL RETURNING id').bind(found.id, userId).first();
+    if (!removed) return duplicate();
+  }
 
   const match = scoreJobMatch(job, profile);
   const id = crypto.randomUUID();
@@ -358,7 +366,16 @@ async function setDescription(env, userId, id, body, headers) {
   return json({ id, match_score: match.score, match_details: match }, headers);
 }
 
-const findJob = (env, userId, id) => env.DB.prepare('SELECT * FROM job_feed_jobs WHERE id = ? AND user_id = ?').bind(id, userId).first();
+const findJob = (env, userId, id) => env.DB.prepare('SELECT * FROM job_feed_jobs WHERE id = ? AND user_id = ? AND deleted_at IS NULL').bind(id, userId).first();
+
+// The row is kept, hidden, so the same job is not added again. An Opportunity
+// made from it is not touched.
+async function deleteJob(env, userId, id, headers) {
+  if (!await findJob(env, userId, id)) return failure('NOT_FOUND', 'Job not found.', 404, headers);
+  const now = new Date().toISOString();
+  await env.DB.prepare('UPDATE job_feed_jobs SET deleted_at=?,updated_at=? WHERE id=? AND user_id=?').bind(now, now, id, userId).run();
+  return json({ id, deleted: true }, headers);
+}
 
 async function setStatus(env, userId, id, body, headers) {
   if (!USER_STATUSES.includes(body.status)) throw new InputError(`Status must be one of ${USER_STATUSES.join(', ')}.`);
@@ -423,6 +440,7 @@ export async function handleJobFeed(request, env, userId, headers) {
     } else if (ADD.test(pathname)) {
       if (method === 'POST') return await addToOpportunities(env, userId, pathname.match(ADD)[1], headers);
     } else if (ITEM.test(pathname)) {
+      if (method === 'DELETE') return await deleteJob(env, userId, pathname.match(ITEM)[1], headers);
       if (method === 'PATCH') {
         const body = await readBody(request);
         const change = body.description === undefined ? setStatus : setDescription;

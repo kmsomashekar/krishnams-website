@@ -97,8 +97,9 @@ test('a forwarded alert lands in the right feed, screened and de-duplicated', as
   assert.equal((await deliver(env, to, raw)).rejected, null);
   await deliver(env, to, raw);
   const data = await feed(env, 'owner');
-  assert.equal(data.jobs.length, 2);
-  const [head, engineer] = data.jobs;
+  assert.equal(data.jobs.length, 1);
+  const [head] = data.jobs;
+  const [engineer] = (await call(env, 'owner', 'GET', '/api/v1/job-feed?status=SKIPPED')).data.jobs;
   assert.deepEqual([head.title, head.match_score, head.match_details.screen, head.status, head.source], ['Head of IT', null, 'STRONG', 'NEW', 'LINKEDIN']);
   assert.deepEqual([engineer.match_details.screen, engineer.status], ['WEAK', 'SKIPPED']);
   assert.equal(data.summary.unscored, 1);
@@ -162,10 +163,33 @@ test('Google Alert results become screened jobs, one per post', async () => {
   ]);
 });
 
+test('a deleted job stays gone through later alerts, and skipped jobs are hidden', async () => {
+  const { env } = withDomain();
+  const to = await address(env, 'owner');
+  const raw = mime('jobalerts-noreply@linkedin.com', 'Jobs', 'text/plain', linkedin);
+  await deliver(env, to, raw);
+  const listed = await feed(env, 'owner');
+  assert.deepEqual([listed.jobs.map((j) => j.title), listed.summary.total, listed.summary.skipped], [['Head of IT'], 1, 1]);
+  assert.equal((await call(env, 'owner', 'GET', '/api/v1/job-feed?status=SKIPPED')).data.jobs.length, 1);
+
+  const path = `/api/v1/job-feed/${listed.jobs[0].id}`;
+  assert.equal((await call(env, 'other', 'DELETE', path)).status, 404);
+  assert.equal((await call(env, 'owner', 'DELETE', path)).status, 200);
+  await deliver(env, to, raw);
+  assert.equal((await feed(env, 'owner')).jobs.length, 0);
+  assert.equal((await call(env, 'owner', 'PATCH', path, { status: 'SAVED' })).status, 404);
+
+  // Importing it by hand brings it back.
+  const manual = { title: 'Head of IT', company_name: 'Acme', location: 'Bengaluru', description: jobs.ciso.description, source_url: 'https://www.linkedin.com/jobs/view/4000000001/' };
+  assert.equal((await call(env, 'owner', 'POST', '/api/v1/job-feed', manual)).status, 201);
+  assert.equal((await feed(env, 'owner')).jobs.length, 1);
+});
+
 test('pasting a description scores the job, and a profile change keeps screens unscored', async () => {
   const { env, db } = withDomain();
   await deliver(env, await address(env, 'owner'), mime('jobalerts-noreply@linkedin.com', 'Jobs', 'text/plain', linkedin));
-  const [head, engineer] = (await feed(env, 'owner')).jobs;
+  const [head] = (await feed(env, 'owner')).jobs;
+  const [engineer] = (await call(env, 'owner', 'GET', '/api/v1/job-feed?status=SKIPPED')).data.jobs;
   const opened = await call(env, 'owner', 'POST', `/api/v1/job-feed/${engineer.id}/add-to-opportunity`);
   assert.equal(opened.status, 201);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM job_descriptions').get().n, 0);
@@ -173,7 +197,8 @@ test('pasting a description scores the job, and a profile change keeps screens u
   const scored = await call(env, 'owner', 'PATCH', `/api/v1/job-feed/${head.id}`, { description: jobs.ciso.description });
   assert.ok(scored.data.match_score > 0);
   await call(env, 'owner', 'PUT', '/api/v1/job-feed/profiles', { titles: ['CISO'] });
-  const after = (await feed(env, 'owner')).jobs;
+  const skipped = (await call(env, 'owner', 'GET', '/api/v1/job-feed?status=SKIPPED')).data.jobs;
+  const after = [...(await feed(env, 'owner')).jobs, ...skipped];
   assert.equal(typeof after.find((j) => j.id === head.id).match_score, 'number');
   assert.equal(after.find((j) => j.id === engineer.id).match_score, null);
 });

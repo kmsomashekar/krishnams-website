@@ -94,7 +94,7 @@ function AddDescription({ job, busy, onDescribe }) {
   );
 }
 
-function JobCard({ job, busy, onStatus, onTransfer, onOpen, onDescribe }) {
+function JobCard({ job, busy, onStatus, onTransfer, onOpen, onDescribe, onDelete }) {
   const [expanded, setExpanded] = useState(false);
   const match = job.match_details || {};
   const unscored = job.match_score === null;
@@ -130,6 +130,7 @@ function JobCard({ job, busy, onStatus, onTransfer, onOpen, onDescribe }) {
             <button disabled={busy} onClick={() => onTransfer(job.id)} className={button + ' border-slate-900 bg-slate-900 text-white'}>Add to Opportunities</button>
           </>
         )}
+        <button disabled={busy} onClick={() => onDelete(job)} className={button + ' border-rose-200 text-rose-700'}>Delete</button>
       </div>
     </article>
   );
@@ -175,6 +176,12 @@ export default function JobFeed() {
     mutationFn: ({ id, description }) => api('/api/v1/job-feed/' + id, { method: 'PATCH', body: JSON.stringify({ description }) }),
     onMutate: clearMessages,
     onSuccess: (data) => { refresh(); setSuccess(`Scored: ${data.match_score}% match.`); },
+    onError: (e) => setError(e.message)
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api('/api/v1/job-feed/' + id, { method: 'DELETE' }),
+    onMutate: clearMessages,
+    onSuccess: refresh,
     onError: (e) => setError(e.message)
   });
   const transferMutation = useMutation({
@@ -227,7 +234,7 @@ export default function JobFeed() {
         <div className="grid gap-3 md:grid-cols-[1fr_auto_auto]">
           <input aria-label="Search jobs" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search title, company or location..." className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none" />
           <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            <option value="ALL">All statuses</option>
+            <option value="ALL">All except skipped</option>
             {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           <select aria-label="Minimum match" value={minimum} onChange={(e) => setMinimum(Number(e.target.value))} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">
@@ -243,7 +250,7 @@ export default function JobFeed() {
 
       {jobsQuery.isLoading ? <div className="rounded-xl bg-white p-8 text-center text-slate-500">Loading jobs...</div>
         : jobsQuery.isError ? <div className="rounded-xl bg-white p-8 text-center text-rose-600">{jobsQuery.error.message}</div>
-        : summary.total === 0 ? (
+        : summary.total === 0 && !summary.skipped ? (
           <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
             <div className="text-lg font-semibold text-slate-800">Your Job Feed is empty</div>
             <p className="mt-2 text-sm text-slate-500">Set up Job Sources to receive jobs automatically, or paste one yourself.</p>
@@ -256,7 +263,8 @@ export default function JobFeed() {
               <JobCard
                 key={job.id}
                 job={job}
-                busy={statusMutation.isPending || transferMutation.isPending || describeMutation.isPending}
+                busy={statusMutation.isPending || transferMutation.isPending || describeMutation.isPending || deleteMutation.isPending}
+                onDelete={(item) => { if (window.confirm(`Delete "${item.title}" at ${item.company_name}? It will not come back from later alerts.`)) deleteMutation.mutate(item.id); }}
                 onDescribe={(id, description) => describeMutation.mutate({ id, description })}
                 onStatus={(id, next) => statusMutation.mutate({ id, status: next })}
                 onTransfer={(id) => transferMutation.mutate(id)}
