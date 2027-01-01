@@ -10,6 +10,7 @@ import {
   averageMatch,
   countApplications,
   countByStatus,
+  countInterviews,
   followUpCandidate,
   formatDay,
   getMatchScore,
@@ -19,6 +20,15 @@ import {
 } from '../lib/dashboard';
 
 const BASE_URL = '';
+const PERIODS = [
+  ['yesterday', 'Yesterday'],
+  ['this_week', 'This week'],
+  ['this_month', 'This month'],
+  ['last_month', 'Last month'],
+  ['last_30', 'Last 30 days'],
+  ['last_90', 'Last 90 days'],
+  ['all_time', 'All time'],
+];
 const ACTIVE_ROWS = 5;
 
 const CARD = 'bg-white border border-slate-200 rounded-xl p-5';
@@ -177,6 +187,38 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <section className={CARD} aria-labelledby="summary-title">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h3 id="summary-title" className="text-base font-semibold text-slate-900">Your activity</h3>
+          <div className="flex items-center gap-2">
+            <label htmlFor="period-select" className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Period:
+            </label>
+            <select
+              id="period-select"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+              className="min-h-[36px] px-2 text-sm font-medium bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {PERIODS.map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <Stat value={countApplications(opportunities, period, now)} label="Applications sent" />
+          <Stat value={isDetailsLoading ? '...' : countInterviews(opportunities, details, period, now)} label="Interviews" />
+          <Stat
+            value={isOutreachLoading ? '...' : outreach?.total_people_contacted ?? '—'}
+            label="Outreach summary"
+            note={channels.length > 0 ? channels.map(([channel, count]) => `${channel}: ${count}`).join(' · ') : 'People contacted'}
+            to="/outreach"
+          />
+          <Stat value={isDetailsLoading ? '...' : average === null ? '—' : `${average}%`} label="Average ATS match" note="All roles, any period" />
+        </div>
+      </section>
+
       {(nextInterview || followUp || toApply) && (
         <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-4">
           {nextInterview && (
@@ -265,7 +307,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
         {hasOpportunities && (
-          <section className={`${CARD} order-2 xl:order-1 xl:col-span-2`} aria-labelledby="active-title">
+          <section className={`${CARD} xl:col-span-2`} aria-labelledby="active-title">
             <div className="flex items-center justify-between gap-3 mb-3">
               <h3 id="active-title" className="text-base font-semibold text-slate-900">Active opportunities</h3>
               <Link to="/opportunities" className={TEXT_LINK}>View all {opportunities.length} →</Link>
@@ -314,41 +356,8 @@ export default function Dashboard() {
           </section>
         )}
 
-        {/* Below xl these two cards sit either side of the list: effort, list, activity. */}
-        <div className="contents xl:block xl:order-2 xl:space-y-4 xl:min-w-0">
-          <section className={`${CARD} order-1`} aria-labelledby="effort-title">
-            <div className="flex items-center justify-between gap-3 mb-4">
-              <h3 id="effort-title" className="text-base font-semibold text-slate-900">Your effort</h3>
-              <select
-                aria-label="Period for your effort"
-                value={period}
-                onChange={(e) => setPeriod(e.target.value)}
-                className="min-h-[36px] px-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              >
-                <option value="yesterday">Yesterday</option>
-                <option value="this_week">This week</option>
-                <option value="this_month">This month</option>
-                <option value="last_month">Last month</option>
-                <option value="last_30">Last 30 days</option>
-                <option value="last_90">Last 90 days</option>
-                <option value="all_time">All time</option>
-              </select>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <Stat value={countApplications(opportunities, period, now)} label="applications sent" />
-              <Stat value={isOutreachLoading ? '...' : outreach?.total_people_contacted ?? '—'} label="people contacted" />
-              <Stat value={isDetailsLoading ? '...' : average === null ? '—' : `${average}%`} label="average match, all roles" />
-            </div>
-            {channels.length > 0 && (
-              <p className="text-xs text-slate-500 mt-3">
-                {channels.map(([channel, count]) => `${channel}: ${count}`).join(' · ')}
-              </p>
-            )}
-          </section>
-
-          <div className="order-3">
-            <RecentActivity activities={activityData?.data?.activities || []} isLoading={isActivityLoading} />
-          </div>
+        <div className="min-w-0">
+          <RecentActivity activities={activityData?.data?.activities || []} isLoading={isActivityLoading} />
         </div>
       </div>
     </div>
@@ -369,11 +378,18 @@ function AttentionCard({ accent, labelTone, label, opportunityId, company, role,
   );
 }
 
-function Stat({ value, label }) {
-  return (
-    <div>
-      <div className="text-2xl font-bold text-slate-900">{value}</div>
-      <div className="text-xs text-slate-600">{label}</div>
-    </div>
+function Stat({ value, label, note, to }) {
+  const content = (
+    <>
+      <div className="text-xs font-semibold text-slate-600">{label}</div>
+      <div className="text-3xl font-bold text-slate-900 mt-1">{value}</div>
+      {note && <div className="text-xs text-slate-500 mt-1">{note}</div>}
+    </>
+  );
+  const tile = 'block rounded-lg bg-slate-50 px-4 py-3';
+  return to ? (
+    <Link to={to} className={`${tile} hover:ring-2 hover:ring-indigo-300`}>{content}</Link>
+  ) : (
+    <div className={tile}>{content}</div>
   );
 }

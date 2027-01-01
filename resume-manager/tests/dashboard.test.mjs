@@ -6,6 +6,7 @@ import {
   averageMatch,
   countApplications,
   countByStatus,
+  countInterviews,
   followUpCandidate,
   getPeriodBounds,
   readyToApply,
@@ -95,4 +96,18 @@ test('outreach titles show channel names, not codes', () => {
   assert.equal(activityTitle({ type: 'OUTREACH', title: 'LINKEDIN interaction with Priya' }), 'LinkedIn interaction with Priya');
   assert.equal(activityTitle({ type: 'OUTREACH', title: 'PHONE_CALL interaction with Priya' }), 'Phone call interaction with Priya');
   assert.equal(activityTitle({ type: 'APPLICATION', title: 'Applied for IT Lead' }), 'Applied for IT Lead');
+});
+
+test('interviews are counted by date in the period, without cancelled ones', () => {
+  const iv = (status, interview_date) => ({ status, interview_date });
+  const details = new Map([
+    detail('a', null, [
+      iv('COMPLETED', '2026-12-10T09:00:00Z'),
+      iv('CANCELLED', '2026-12-11T09:00:00Z'),
+      iv('SCHEDULED', '2027-01-05T09:00:00Z'),
+    ]),
+  ]);
+  const list = [opp('a', 'INTERVIEWING')];
+  assert.equal(countInterviews(list, details, 'last_month', now), 1);
+  assert.equal(countInterviews(list, details, 'all_time', now), 2);
 });

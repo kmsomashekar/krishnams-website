@@ -64,6 +64,19 @@ export function countApplications(opportunities, period, now = new Date()) {
   }).length;
 }
 
+// Interviews dated inside the period, including completed and upcoming ones but not cancelled ones.
+export function countInterviews(opportunities, details, period, now = new Date()) {
+  const bounds = getPeriodBounds(period, now);
+  return opportunities
+    .flatMap((item) => details.get(item.id)?.interviews || [])
+    .filter((iv) => {
+      if (iv.status === 'CANCELLED') return false;
+      if (!bounds) return true;
+      const day = iv.interview_date?.split('T')[0];
+      return Boolean(day) && day >= bounds.start && day <= bounds.end;
+    }).length;
+}
+
 export function getMatchScore(details, id) {
   const score = details.get(id)?.ats_analysis?.match_score;
   return typeof score === 'number' ? score : null;
