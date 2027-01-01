@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { PIPELINE_STATUSES } from '../lib/dashboard';
 
 // Valid backend status values
 const VALID_STATUSES = [
@@ -90,7 +91,7 @@ export default function Opportunities() {
   // The Dashboard links here with ?status=<STATUS> or ?new=1.
   const [statusFilter, setStatusFilter] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('status');
-    return VALID_STATUSES.some((s) => s.value === requested) ? requested : 'ALL';
+    return requested === 'ALL' || VALID_STATUSES.some((s) => s.value === requested) ? requested : 'ACTIVE';
   });
   const [priorityFilter, setPriorityFilter] = useState('ALL');
   
@@ -278,7 +279,8 @@ export default function Opportunities() {
       const matchSearch = 
         (op.company_name || '').toLowerCase().includes(search.toLowerCase()) ||
         (op.job_title || '').toLowerCase().includes(search.toLowerCase());
-      const matchStatus = statusFilter === 'ALL' || op.status === statusFilter;
+      const matchStatus = statusFilter === 'ALL'
+        || (statusFilter === 'ACTIVE' ? PIPELINE_STATUSES.includes(op.status) : op.status === statusFilter);
       const matchPriority = priorityFilter === 'ALL' || String(op.priority) === priorityFilter;
 
       return matchSearch && matchStatus && matchPriority;
@@ -315,7 +317,7 @@ export default function Opportunities() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Opportunities</h1>
-          <p className="text-slate-500 text-sm mt-1">Track and manage your job opportunities</p>
+          <p className="text-slate-500 text-sm mt-1">Track and manage your job opportunities. Applications with no response for 60 days move to No Response.</p>
         </div>
         <button
           onClick={() => { resetOpportunityForm(); setIsOppModalOpen(true); }}
@@ -380,6 +382,7 @@ export default function Opportunities() {
             onChange={(e) => setStatusFilter(e.target.value)}
             className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none bg-white"
           >
+            <option value="ACTIVE">Active</option>
             <option value="ALL">All Statuses</option>
             {VALID_STATUSES.map(st => <option key={st.value} value={st.value}>{st.label}</option>)}
           </select>
