@@ -87,11 +87,17 @@ export default function Opportunities() {
 
   // Search & Filters State
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  // The Dashboard links here with ?status=<STATUS> or ?new=1.
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const requested = new URLSearchParams(window.location.search).get('status');
+    return VALID_STATUSES.some((s) => s.value === requested) ? requested : 'ALL';
+  });
   const [priorityFilter, setPriorityFilter] = useState('ALL');
   
   // Modals & Feedback UI State
-  const [isOppModalOpen, setIsOppModalOpen] = useState(false);
+  const [isOppModalOpen, setIsOppModalOpen] = useState(
+    () => new URLSearchParams(window.location.search).get('new') === '1'
+  );
   const [isCompModalOpen, setIsCompModalOpen] = useState(false);
   const [mutationError, setMutationError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
