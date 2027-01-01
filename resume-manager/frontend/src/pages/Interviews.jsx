@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import AddToCalendar from '../components/AddToCalendar';
 
 // --- VISUAL BADGE STYLE MAPS ---
 const STATUS_STYLES = {
@@ -517,6 +518,7 @@ export default function Interviews() {
                       <span className="text-slate-900 font-semibold block text-xs mt-0.5">
                         {formatHumanDateTime(activeDetail.interview_date)}
                       </span>
+                      <AddToCalendar interview={activeDetail} company={activeDetail.company?.name} jobTitle={activeDetail.opportunity?.job_title} />
                     </div>
                     <div>
                       <span className="block font-bold text-slate-400 text-[10px] uppercase tracking-wider">Interviewer Name Structure</span>

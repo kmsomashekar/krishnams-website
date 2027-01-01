@@ -18,3 +18,14 @@ export async function closeUnansweredApplications(env, userId, now = new Date())
     .bind(now.toISOString(), userId, cutoff, cutoff)
     .run();
 }
+
+// Days left before the rule above closes an application, or null if it never will.
+export function daysUntilNoResponse(opportunity, now = new Date()) {
+  if (opportunity.status !== 'APPLIED' || opportunity.has_interview) return null;
+  const day = (value) => String(value || '').slice(0, 10);
+  const applied = day(opportunity.date_applied || opportunity.created_at);
+  const updated = day(opportunity.updated_at);
+  const lastChange = applied > updated ? applied : updated;
+  const waited = Math.round((Date.parse(day(now.toISOString())) - Date.parse(lastChange)) / DAY_MS);
+  return Number.isNaN(waited) ? null : Math.max(0, NO_RESPONSE_AFTER_DAYS - waited);
+}

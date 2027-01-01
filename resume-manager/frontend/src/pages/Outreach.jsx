@@ -110,7 +110,8 @@ async function deleteInteraction(id) {
 
 export default function Outreach() {
   const queryClient = useQueryClient();
-  const [selectedContactId, setSelectedContactId] = useState(null);
+  // The Dashboard links here with ?contact=<id>.
+  const [selectedContactId, setSelectedContactId] = useState(() => new URLSearchParams(window.location.search).get('contact'));
 
   // Contact Modal States
   const [isContactModalOpen, setIsContactModalOpen] = useState(false);

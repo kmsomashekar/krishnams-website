@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { jsPDF } from "jspdf";
+import AddToCalendar from '../components/AddToCalendar';
 
 // Status labels for opportunity tracking
 const OPPORTUNITY_STATUS_LABELS = {
@@ -1341,6 +1342,9 @@ console.log(
                         <div className="truncate">
                           <span className="font-bold text-slate-400 mr-1">Interviewer(s):</span>
                           <span className="text-slate-700">{iv.interviewer_names || '—'}</span>
+                        </div>
+                        <div>
+                          <AddToCalendar interview={iv} company={company?.name} jobTitle={job_title} />
                         </div>
                       </div>
                     </div>

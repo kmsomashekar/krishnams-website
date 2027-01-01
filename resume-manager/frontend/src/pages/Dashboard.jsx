@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import RecentActivity from '../components/RecentActivity';
+import AddToCalendar from '../components/AddToCalendar';
 import {
   CLOSED_STATUSES,
   PIPELINE_STATUSES,
   STATUS_META,
   activeOpportunities,
+  closingSoon,
   averageMatch,
   countApplications,
   countByStatus,
@@ -33,6 +35,7 @@ const PERIODS = [
   ['all_time', 'All time'],
 ];
 const ACTIVE_ROWS = 5;
+const FOLLOW_UP_ROWS = 5;
 
 const CARD = 'bg-white border border-slate-200 rounded-xl p-5';
 const TEXT_LINK = 'text-sm font-semibold text-indigo-700 hover:text-indigo-900 hover:underline';
@@ -91,6 +94,15 @@ async function fetchDashboardActivity() {
   return res.json();
 }
 
+async function fetchData(url) {
+  const res = await fetch(url);
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.success) {
+    throw new Error(body?.error?.message || 'Failed to load');
+  }
+  return body.data;
+}
+
 export default function Dashboard() {
   const [period, setPeriod] = useState('last_30');
 
@@ -111,6 +123,17 @@ export default function Dashboard() {
   const { data: activityData, isLoading: isActivityLoading } = useQuery({
     queryKey: ['dashboard-activity'],
     queryFn: fetchDashboardActivity,
+  });
+
+  // Both are optional extras: if either fails, its card is simply left out.
+  const { data: followUpData } = useQuery({
+    queryKey: ['outreach-follow-ups'],
+    queryFn: () => fetchData('/api/v1/outreach/follow-ups'),
+  });
+
+  const { data: jobFeedData } = useQuery({
+    queryKey: ['job-feed-summary'],
+    queryFn: () => fetchData('/api/v1/job-feed'),
   });
 
   const opportunityIds = opportunities.map((o) => o.id);
@@ -170,6 +193,9 @@ export default function Dashboard() {
       : `You have ${interviews.length} ${interviews.length === 1 ? 'interview' : 'interviews'} coming up.`;
 
   const channels = outreachChannels(outreach?.breakdown);
+  const dueFollowUps = followUpData?.follow_ups || [];
+  const newJobs = jobFeedData?.summary?.new || 0;
+  const savedJobs = jobFeedData?.summary?.saved || 0;
 
   return (
     <div className="space-y-5">
@@ -243,6 +269,7 @@ export default function Dashboard() {
               ].filter(Boolean).join(' ')}
               to={`/opportunities/${nextInterview.opportunityId}/star-interview`}
               action="Prepare with STAR practice →"
+              extra={<AddToCalendar interview={nextInterview} company={nextInterview.companyName} jobTitle={nextInterview.jobTitle} className={TEXT_LINK} />}
             />
           )}
           {followUp && (
@@ -257,6 +284,7 @@ export default function Dashboard() {
                 followUp.date_applied && `Applied ${formatDay(followUp.date_applied)}`,
                 `no update since ${formatDay(followUp.updated_at)}`,
               ].filter(Boolean).join(', ')}
+              warning={closingSoon(followUp)}
               to="/outreach"
               action="Log outreach →"
             />
@@ -273,6 +301,44 @@ export default function Dashboard() {
               to={`/opportunities/${toApply.id}`}
               action="Tailor your resume →"
             />
+          )}
+        </div>
+      )}
+
+      {(dueFollowUps.length > 0 || newJobs > 0 || savedJobs > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-4">
+          {dueFollowUps.length > 0 && (
+            <section className={CARD} aria-labelledby="follow-ups-title">
+              <h3 id="follow-ups-title" className="text-base font-semibold text-slate-900 mb-2">
+                Outreach follow-ups due ({dueFollowUps.length})
+              </h3>
+              <ul>
+                {dueFollowUps.slice(0, FOLLOW_UP_ROWS).map((item) => (
+                  <li key={item.contact_id} className="border-t border-slate-200">
+                    <Link to={`/outreach?contact=${item.contact_id}`} className="flex items-baseline justify-between gap-3 py-2 text-sm hover:underline">
+                      <span className="min-w-0 text-slate-900">
+                        <span className="font-semibold">{item.person_name}</span>
+                        {item.company && <span className="text-slate-500"> · {item.company}</span>}
+                      </span>
+                      <span className="shrink-0 text-amber-700">Due {formatDay(item.follow_up_date)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {dueFollowUps.length > FOLLOW_UP_ROWS && (
+                <Link to="/outreach" className={TEXT_LINK}>{dueFollowUps.length - FOLLOW_UP_ROWS} more in Outreach →</Link>
+              )}
+            </section>
+          )}
+          {(newJobs > 0 || savedJobs > 0) && (
+            <section className={CARD} aria-labelledby="job-matches-title">
+              <h3 id="job-matches-title" className="text-base font-semibold text-slate-900 mb-2">Job Feed</h3>
+              <div className="flex gap-8 mb-3">
+                <OutreachFigure value={newJobs} label="New jobs" />
+                <OutreachFigure value={savedJobs} label="Saved jobs" />
+              </div>
+              <Link to="/job-feed" className={TEXT_LINK}>Review in Job Feed →</Link>
+            </section>
           )}
         </div>
       )}
@@ -353,6 +419,7 @@ export default function Dashboard() {
                             {op.nextInterview
                               ? `Interview ${formatDay(op.nextInterview, { weekday: 'short', day: 'numeric', month: 'short' })}`
                               : `Updated ${formatDay(op.updated_at)}`}
+                            {closingSoon(op) && <span className="block text-xs font-semibold text-amber-700">{closingSoon(op)}</span>}
                           </span>
                         </div>
                       </li>
@@ -372,7 +439,7 @@ export default function Dashboard() {
   );
 }
 
-function AttentionCard({ accent, labelTone, label, opportunityId, company, role, note, to, action }) {
+function AttentionCard({ accent, labelTone, label, opportunityId, company, role, note, warning, to, action, extra }) {
   return (
     <section className={`${CARD} border-t-4 ${accent}`}>
       <div className={`text-xs font-semibold mb-2 ${labelTone}`}>{label}</div>
@@ -381,7 +448,11 @@ function AttentionCard({ accent, labelTone, label, opportunityId, company, role,
       </Link>
       <p className="text-sm text-slate-600 mt-1">{role}</p>
       <p className="text-sm text-slate-600 mb-3">{note}</p>
-      <Link to={to} className={TEXT_LINK}>{action}</Link>
+      {warning && <p className="text-sm font-semibold text-amber-700 -mt-2 mb-3">{warning}</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link to={to} className={TEXT_LINK}>{action}</Link>
+        {extra}
+      </div>
     </section>
   );
 }
