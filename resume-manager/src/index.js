@@ -99,7 +99,18 @@ async function callAIProvider(message, env, options = {}) {
   if (!env.GEMINI_API_KEY) {
     return { errorType: 'MISSING_KEY' };
   }
-  return await callGemini(message, env.GEMINI_API_KEY, options);
+
+  // Gemini can return transient 503 overload responses. Retry those only,
+  // with bounded backoff; do not retry quota (429), validation, or auth errors.
+  const retryDelaysMs = [700, 1600];
+  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+    const result = await callGemini(message, env.GEMINI_API_KEY, options);
+    if (result.success || result.status !== 503 || attempt === retryDelaysMs.length) {
+      return result;
+    }
+    await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]));
+  }
+  return { errorType: 'PROVIDER_ERROR', status: 503 };
 }
 
 // --- COMPANY RESEARCH WITH FREE PUBLIC NEWS SOURCES ---
@@ -4230,10 +4241,26 @@ Do not use placeholders like [Your Name], [Your Phone Number], or [Your LinkedIn
 Return only the cover letter text.
 `;
 
+        const aiStartedAt = Date.now();
         const aiResult = await callAIProvider(prompt, env, { maxOutputTokens: 1200 });
 
         if (!aiResult.success) {
-          return buildErrorResponse('AI_PROVIDER_ERROR', "Unable to generate cover letter.", 502, headers);
+          // Log provider diagnostics without exposing the API key, prompt, resume, or profile data.
+          console.error('[cover-letter-generation] Gemini request failed', {
+            errorType: aiResult.errorType || 'UNKNOWN',
+            status: Number.isFinite(aiResult.status) ? aiResult.status : null,
+            providerMessage: String(aiResult.providerMessage || '').slice(0, 500),
+            model: GEMINI_MODEL,
+            durationMs: Date.now() - aiStartedAt,
+            rayId: request.headers.get('cf-ray') || null
+          });
+          if (aiResult.errorType === 'TIMEOUT') {
+            return buildErrorResponse('AI_PROVIDER_TIMEOUT', 'Cover letter generation timed out. Please try again.', 504, headers);
+          }
+          if (aiResult.status === 429) {
+            return buildErrorResponse('AI_PROVIDER_RATE_LIMITED', 'Gemini API quota or rate limit reached. Please check the API project quota and billing.', 429, headers);
+          }
+          return buildErrorResponse('AI_PROVIDER_ERROR', 'Gemini could not generate the cover letter. The failure details have been recorded for diagnosis.', 502, headers);
         }
 
         return new Response(

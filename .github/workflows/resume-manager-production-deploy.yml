@@ -1,0 +1,71 @@
+name: Resume Manager Production Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "resume-manager/**"
+      - ".github/workflows/resume-manager-production-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resume-manager-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build and deploy production Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            resume-manager/package-lock.json
+            resume-manager/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: resume-manager/frontend
+        run: npm ci
+
+      - name: Build frontend assets
+        working-directory: resume-manager/frontend
+        run: npm run build
+
+      - name: Run frontend tests
+        working-directory: resume-manager/frontend
+        run: npm test
+
+      - name: Install Worker dependencies
+        working-directory: resume-manager
+        run: npm ci
+
+      - name: Validate Cloudflare credentials
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::GitHub Actions secret CLOUDFLARE_API_TOKEN is missing."
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::GitHub Actions secret CLOUDFLARE_ACCOUNT_ID is missing."
+            exit 1
+          fi
+
+      - name: Deploy resume-manager-prod
+        working-directory: resume-manager
+        run: npx --yes wrangler@4.172.1 deploy --env prod
