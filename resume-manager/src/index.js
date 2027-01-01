@@ -8,6 +8,8 @@
 
 import { parseResumeContextSections, findUnsupportedNumbers, validateResumePreservation } from './resume-preservation.js';
 import { handleJobFeed } from './job-feed.js';
+import { handleAssist } from './assist.js';
+import { handleDigestTest, sendDigest } from './digest.js';
 import { closeUnansweredApplications, daysUntilNoResponse } from './no-response.js';
 import { updateOpportunityStatus } from './application-date.js';
 import { dueFollowUps } from './follow-ups.js';
@@ -1274,6 +1276,12 @@ export default {
     await receiveJobAlert(message, env);
   },
 
+  // The daily email (see the cron trigger in wrangler.toml).
+  async scheduled(controller, env) {
+    const result = await sendDigest(env);
+    console.log('[daily-email]', result.sent ? 'sent' : result.reason);
+  },
+
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -2470,6 +2478,12 @@ if (pathname === '/api/v1/profile' && method === 'PUT') {
       // -------------------------------------------------------------------------
       // 4. RESTful Route Routing Pipeline (Preserving Domain APIs & Safe Fallbacks)
       // -------------------------------------------------------------------------
+
+      // MODULE: ASSIST AND DAILY EMAIL (see assist.js and digest.js)
+      const assistResponse = await handleAssist(request, env, userId, headers, (prompt, options) => callAIProvider(prompt, env, options));
+      if (assistResponse) return assistResponse;
+      const digestResponse = await handleDigestTest(request, env, userId, headers);
+      if (digestResponse) return digestResponse;
 
       // MODULE: JOB FEED (see job-sources.js and job-feed.js)
       const jobSourcesResponse = await handleJobSources(request, env, userId, headers);

@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import JobSources from './JobSources';
+import PastePost from '../components/PastePost';
+import ReferralContacts from '../components/ReferralContacts';
+import { clearSharedPost, sharedPost } from '../lib/share';
 
 async function api(path, options = {}) {
   const response = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
@@ -118,6 +121,7 @@ function JobCard({ job, busy, onStatus, onTransfer, onOpen, onDescribe, onDelete
       <p className="mt-3 line-clamp-3 whitespace-pre-line text-sm text-slate-600">{job.description}</p>
       <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="mt-2 text-sm font-semibold text-indigo-700">{expanded ? 'Hide details' : unscored ? 'Add description to score' : 'Why this score?'}</button>
       {expanded && (unscored ? <AddDescription job={job} busy={busy} onDescribe={onDescribe} /> : <MatchDetails match={match} />)}
+      <ReferralContacts contacts={job.contacts} jobTitle={job.title} companyName={job.company_name} />
       <div className="mt-4 flex flex-wrap gap-2">
         {job.source_url && <a href={job.source_url} target="_blank" rel="noreferrer" className={button + ' border-slate-300 text-slate-700'}>View Original ↗</a>}
         {job.opportunity_id ? (
@@ -143,6 +147,10 @@ export default function JobFeed() {
   const [status, setStatus] = useState('ALL');
   const [minimum, setMinimum] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
+  // Opens by itself when a post was shared into the app.
+  const [pasteOpen, setPasteOpen] = useState(() => Boolean(sharedPost()));
+  // The person who posted, offered as a new Outreach contact.
+  const [contact, setContact] = useState(null);
   const [jobForm, setJobForm] = useState(emptyJob);
   const [profileForm, setProfileForm] = useState(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -163,8 +171,23 @@ export default function JobFeed() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['job-feed-jobs'] });
 
   const importMutation = useMutation({
-    mutationFn: (payload) => api('/api/v1/job-feed', { method: 'POST', body: JSON.stringify(payload) }),
-    onSuccess: (data) => { refresh(); setImportOpen(false); setJobForm(emptyJob); setError(''); setSuccess(`Job added to your feed with a ${data.match_score}% match.`); }
+    mutationFn: async ({ job, person }) => {
+      const data = await api('/api/v1/job-feed', { method: 'POST', body: JSON.stringify(job) });
+      if (!person?.add) return data;
+      const { add, ...details } = person;
+      try {
+        await api('/api/v1/contacts', { method: 'POST', body: JSON.stringify(details) });
+        return { ...data, contactAdded: person.person_name };
+      } catch (e) {
+        return { ...data, contactError: e.message };
+      }
+    },
+    onSuccess: (data) => {
+      refresh(); setImportOpen(false); setJobForm(emptyJob); setContact(null);
+      setError(data.contactError ? `The job was added, but the contact was not: ${data.contactError}` : '');
+      setSuccess(`Job added to your feed with a ${data.match_score}% match.${data.contactAdded ? ` ${data.contactAdded} was added to Outreach.` : ''}`);
+      if (data.contactAdded) qc.invalidateQueries({ queryKey: ['contacts'] });
+    }
   });
   const statusMutation = useMutation({
     mutationFn: ({ id, status: next }) => api('/api/v1/job-feed/' + id, { method: 'PATCH', body: JSON.stringify({ status: next }) }),
@@ -205,7 +228,20 @@ export default function JobFeed() {
     }
   });
 
-  const openImport = () => { clearMessages(); importMutation.reset(); setImportOpen(true); };
+  const openImport = () => { clearMessages(); importMutation.reset(); setContact(null); setImportOpen(true); };
+  const closePaste = () => { clearSharedPost(); setPasteOpen(false); };
+  const fillFromPost = (found, postText) => {
+    closePaste();
+    openImport();
+    setJobForm({
+      ...emptyJob,
+      title: found.title, company_name: found.company_name, location: found.location,
+      employment_type: found.employment_type || emptyJob.employment_type,
+      source_url: postText.match(/https?:\/\/[^\s<>"]+/)?.[0] || '',
+      description: postText
+    });
+    if (found.contact_name) setContact({ add: true, person_name: found.contact_name, company: found.contact_company, email: found.contact_email || null });
+  };
   const openProfile = () => { clearMessages(); profileMutation.reset(); setProfileForm(toForm(profile)); };
   const setJob = (key) => (value) => setJobForm({ ...jobForm, [key]: value });
   const setField = (key) => (value) => setProfileForm({ ...profileForm, [key]: value });
@@ -220,6 +256,7 @@ export default function JobFeed() {
         <div className="flex flex-wrap gap-2">
           <button onClick={() => { clearMessages(); setSourcesOpen(true); }} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Job Sources</button>
           <button disabled={!profile} onClick={openProfile} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Search Profile</button>
+          <button onClick={() => { clearMessages(); setPasteOpen(true); }} className="rounded-lg border border-indigo-300 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">Paste a post</button>
           <button onClick={openImport} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">+ Import Job</button>
         </div>
       </div>
@@ -280,9 +317,15 @@ export default function JobFeed() {
         </Modal>
       )}
 
+      {pasteOpen && (
+        <Modal title="Paste a post" onClose={closePaste}>
+          <PastePost initialText={sharedPost()} onRead={fillFromPost} />
+        </Modal>
+      )}
+
       {importOpen && (
         <Modal title="Import Job" onClose={() => setImportOpen(false)}>
-          <form onSubmit={(e) => { e.preventDefault(); importMutation.mutate(jobForm); }} className="space-y-3">
+          <form onSubmit={(e) => { e.preventDefault(); importMutation.mutate({ job: jobForm, person: contact }); }} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field required label="Job Title *" value={jobForm.title} onChange={setJob('title')} />
               <Field required label="Company *" value={jobForm.company_name} onChange={setJob('company_name')} />
@@ -294,6 +337,12 @@ export default function JobFeed() {
               <Field label="Salary" value={jobForm.salary_text} onChange={setJob('salary_text')} />
             </div>
             <label className="block text-sm font-medium text-slate-700">Job Description *<textarea required rows={7} value={jobForm.description} onChange={(e) => setJob('description')(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-sm" /></label>
+            {contact && (
+              <label className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                <input type="checkbox" className="mt-1" checked={contact.add} onChange={(e) => setContact({ ...contact, add: e.target.checked })} />
+                <span>Also add {contact.person_name}{contact.company ? ` (${contact.company})` : ''} to Outreach</span>
+              </label>
+            )}
             {importMutation.isError && <p role="alert" className="text-sm text-rose-700">{importMutation.error.message}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setImportOpen(false)} className="rounded-lg border px-4 py-2 text-sm">Cancel</button>

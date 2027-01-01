@@ -7,6 +7,7 @@ export const navigationItems = [
   { name: 'Job Feed', path: '/job-feed' },
   { name: 'Opportunities', path: '/opportunities' },
   { name: 'Outreach', path: '/outreach' },
+  { name: "What's Working", path: '/insights' },
   { name: 'Resumes', path: '/resumes' },
   { name: 'Interviews', path: '/interviews' },
   { name: 'Cover Letters', path: '/cover-letters' },

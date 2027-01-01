@@ -238,8 +238,15 @@ async function listJobs(env, userId, params) {
   const rank = (job) => job.match_score ?? ({ STRONG: 75, POSSIBLE: 50 }[job.match_details.screen] ?? 10);
   const sunk = (job) => (job.match_details.deprioritised ? 1 : 0);
   jobs.sort((a, b) => sunk(a) - sunk(b) || rank(b) - rank(a));
+  // "Who do I know there?": Outreach contacts at the same company.
+  const { results: people } = await env.DB.prepare("SELECT id, person_name, company FROM contacts WHERE user_id = ? AND COALESCE(company,'') != '' ORDER BY person_name").bind(userId).all();
+  const at = new Map();
+  for (const person of people) {
+    const key = companyKey(person.company);
+    if (key) at.set(key, [...(at.get(key) ?? []), { id: person.id, person_name: person.person_name }]);
+  }
   return {
-    jobs: jobs.slice(0, 300),
+    jobs: jobs.slice(0, 300).map((job) => ({ ...job, contacts: at.get(companyKey(job.company_name)) ?? [] })),
     summary: {
       total: all.length,
       skipped: everything.length - all.length,
