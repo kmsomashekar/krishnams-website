@@ -385,11 +385,13 @@ export function scoreJobMatch(job, profile) {
     else missing.push(statement.level === 'preferred' ? `${label} (preferred)` : label);
   }
 
-  // Industry: only counts against the candidate when the JD asks for experience in it.
+  // Industry: an empty list means any industry is fine and never lowers the score.
+  // With a list, it counts only when the JD asks for experience in an industry.
   const industryStatements = statements.filter((st) => /experience|background|domain|industry|sector|exposure/i.test(st.text));
   const industryAsked = findConcepts(INDUSTRIES, industryStatements);
-  let industryRatio = 0.7;
-  if (industryAsked.length) {
+  let industryRatio = industries.length ? 0.7 : 1;
+  if (industryAsked.length && !industries.length) weak.push(`The posting mentions ${labels(industryAsked)} experience; not counted against you.`);
+  else if (industryAsked.length) {
     const held = industryAsked.filter((item) => candidateHas(item, industries));
     if (held.length) { industryRatio = 1; strengths.push(`Industry: ${labels(held)}.`); }
     else if (industryAsked.some((item) => item.level === 'essential')) { industryRatio = 0; essentialGaps.push(`${labels(industryAsked)} experience`); }
