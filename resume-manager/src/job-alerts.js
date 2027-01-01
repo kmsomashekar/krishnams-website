@@ -136,6 +136,61 @@ function parseIndeedMatch(text) {
   return [{ title, company_name: company, location, source_url: `https://in.indeed.com/jobs?${search}` }];
 }
 
+// ---------------------------------------------------------------------------
+// Google Alerts
+// ---------------------------------------------------------------------------
+
+// Results are web pages, often hiring posts, not job cards. Only LinkedIn posts
+// and job pages, or results that name a leadership role, are kept.
+const ROLE = /\b(?:(?:head|director|vp|vice president|general manager)(?:\s+of\s+|\s*[-–,]\s*|\s+)(?:global |enterprise )?(?:information technology|information security|cyber ?security|it(?: infrastructure| security| operations)?|infrastructure|security|grc|risk|technology)(?: (?:and|&) (?:it|security|infrastructure|operations))?|(?:(?:virtual|fractional|interim) )?ciso|chief information(?: security)? officer|(?:it|cyber ?security|security|infrastructure) (?:director|head))\b/i;
+const CITY = /\b(bengaluru|bangalore|chennai|hyderabad|pune|mumbai|gurugram|gurgaon|noida|delhi)\b/i;
+
+// Google wraps each result; the page address is in the "url" parameter.
+export function alertTarget(href) {
+  try {
+    const wrapper = new URL(decodeEntities(href));
+    if (wrapper.hostname !== 'www.google.com' || wrapper.pathname !== '/url') return null;
+    const url = new URL(wrapper.searchParams.get('url'));
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    if (/(^|\.)linkedin\.com$/.test(url.hostname)) return `https://${url.hostname}${url.pathname}`;
+    return url.href;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Who posted it: "Name on LinkedIn: ...", "Name's Post", or the address.
+function postedBy(headline, url) {
+  const named = /^(.{2,80}?)(?: on LinkedIn\b|['’]s Post\b)/i.exec(headline)?.[1];
+  const { hostname, pathname } = new URL(url);
+  const handle = /^\/posts\/([^_/]+)_/.exec(pathname)?.[1];
+  if (named ?? handle) return `Post by ${named ?? handle}`;
+  return hostname.replace(/^www\./, '');
+}
+
+function parseGoogleAlert(html) {
+  const text = (value) => tidy(value.replace(/<[^>]*>/g, ' '));
+  const results = [...html.matchAll(/<a\b[^>]*?\shref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)]
+    .map((m) => ({ url: alertTarget(m[1]), headline: text(m[2]), start: m.index, end: m.index + m[0].length }))
+    .filter((r) => r.url && r.headline);
+  return results.flatMap((result, i) => {
+    // Text up to the next result, without share and feedback links.
+    const snippet = text(html.slice(result.end, results[i + 1]?.start ?? result.end + 1500).replace(/<a\b[\s\S]*?<\/a>/gi, ' '));
+    const both = `${result.headline} . ${snippet}`;
+    const role = ROLE.exec(both)?.[0];
+    const linkedin = /linkedin\.com\/(posts|jobs|feed\/update)\//.test(result.url);
+    if (!role && !linkedin) return [];
+    return [{
+      title: role ?? result.headline,
+      company_name: postedBy(result.headline, result.url),
+      location: CITY.exec(both)?.[0] ?? '',
+      source_url: result.url,
+      // A poster is not an employer, so these are matched by link alone.
+      linkOnly: true
+    }];
+  });
+}
+
 const SENDERS = [
   ['jobalerts-noreply@linkedin.com', 'LINKEDIN', (mail) => parseLinkedIn(mail.text)],
   ['jobs-listings@linkedin.com', 'LINKEDIN', (mail) => parseLinkedIn(mail.text)],
@@ -144,7 +199,8 @@ const SENDERS = [
   ['info@iimjobs.com', 'IIMJOBS', (mail) => parseCards(mail.html)],
   ['info@jobfeed.hirist.com', 'HIRIST', (mail) => parseCards(mail.html)],
   ['info@hirist.com', 'HIRIST', (mail) => parseHiristList(mail.html)],
-  ['naukrialerts@naukri.com', 'NAUKRI', (mail) => parseNaukri(mail.html)]
+  ['naukrialerts@naukri.com', 'NAUKRI', (mail) => parseNaukri(mail.html)],
+  ['googlealerts-noreply@google.com', 'GOOGLE_ALERTS', (mail) => parseGoogleAlert(mail.html)]
 ];
 
 export function parseJobAlert({ from, text, html }) {

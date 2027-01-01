@@ -141,6 +141,27 @@ test('older alerts forwarded together as attachments are all read', async () => 
   assert.match(box.last_result, /LINKEDIN: 1 new.*IIMJOBS.*NAUKRI.*1 attached email/);
 });
 
+const wrap = (url) => `https://www.google.com/url?rct=j&amp;sa=t&amp;url=${encodeURIComponent(url)}&amp;ct=ga&amp;usg=x`;
+const hit = (url, title, snippet) => `<tr><td><a href="${wrap(url)}"><span>${title}</span></a><div><a href="https://www.google.com/alerts/share?url=x">LinkedIn</a></div><div>${snippet}</div></td></tr>`;
+const googleAlert = '<table>'
+  + hit('https://www.linkedin.com/posts/jane-doe_hiring-activity-1?utm=x', 'Jane Doe on <b>LinkedIn</b>: We are hiring', 'Looking for a <b>Head of IT</b> in Bangalore.')
+  + hit('https://in.linkedin.com/posts/sam_ciso-activity-2', "Sam's Post - LinkedIn", 'We need a CISO.')
+  + hit('https://news.example.com/story', 'Quarterly results announced', 'Nothing about jobs.')
+  + '</table><a href="https://www.google.com/alerts/feedback?x=1">Flag as irrelevant</a>';
+
+test('Google Alert results become screened jobs, one per post', async () => {
+  const { env } = withDomain();
+  const to = await address(env, 'owner');
+  const raw = mime('googlealerts-noreply@google.com', 'Google Alert - hiring', 'text/html', googleAlert);
+  await deliver(env, to, raw);
+  await deliver(env, to, raw);
+  const found = (await feed(env, 'owner')).jobs.map((j) => [j.title, j.company_name, j.location, j.source_url, j.match_details.screen]).sort();
+  assert.deepEqual(found, [
+    ['CISO', 'Post by Sam', null, 'https://in.linkedin.com/posts/sam_ciso-activity-2', 'STRONG'],
+    ['Head of IT', 'Post by Jane Doe', 'Bangalore', 'https://www.linkedin.com/posts/jane-doe_hiring-activity-1', 'STRONG']
+  ]);
+});
+
 test('pasting a description scores the job, and a profile change keeps screens unscored', async () => {
   const { env, db } = withDomain();
   await deliver(env, await address(env, 'owner'), mime('jobalerts-noreply@linkedin.com', 'Jobs', 'text/plain', linkedin));
