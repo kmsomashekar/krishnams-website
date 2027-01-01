@@ -23,7 +23,7 @@ const SCREENS = {
   POSSIBLE: ['Possible', 'bg-sky-50 text-sky-800'],
   WEAK: ['Weak title', 'bg-slate-100 text-slate-600']
 };
-const SOURCES = { MANUAL: 'Imported by you', LINKEDIN: 'LinkedIn alert', INDEED: 'Indeed alert', IIMJOBS: 'iimjobs alert', HIRIST: 'hirist alert', NAUKRI: 'Naukri alert', GREENHOUSE: 'Career page', LEVER: 'Career page', ASHBY: 'Career page', SMARTRECRUITERS: 'Career page' };
+const SOURCES = { MANUAL: 'Imported by you', LINKEDIN: 'LinkedIn alert', INDEED: 'Indeed alert', IIMJOBS: 'iimjobs alert', HIRIST: 'hirist alert', NAUKRI: 'Naukri alert', GOOGLE_ALERTS: 'Google Alert', GREENHOUSE: 'Career page', LEVER: 'Career page', ASHBY: 'Career page', SMARTRECRUITERS: 'Career page' };
 const DIMENSIONS = { title: 'Role and title', leadership: 'Leadership and experience', technical: 'Technical skills', security: 'Cybersecurity and GRC', industry: 'Industry', location: 'Location', employment: 'Employment type' };
 
 // List fields are edited as free text and split only when saved, so spaces and

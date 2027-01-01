@@ -313,7 +313,7 @@ export async function addDiscoveredJobs(env, userId, source, found) {
       applicant_count: null
     };
     const url = item.source_url ? new URL(item.source_url).href : null;
-    const existing = byRole.get(roleKey(job));
+    const existing = item.linkOnly ? undefined : byRole.get(roleKey(job));
     const { match_score, details } = assessed(job, profile);
     if (existing && existing.bare && job.description && existing.id) {
       updates.push(env.DB.prepare("UPDATE job_feed_jobs SET description=?,match_score=?,match_details_json=?,source_url=COALESCE(source_url,?),updated_at=? WHERE id=? AND user_id=? AND description=''")
@@ -328,9 +328,10 @@ export async function addDiscoveredJobs(env, userId, source, found) {
     const id = crypto.randomUUID();
     inserts.push({
       id, ...job, source_url: url, salary_text: item.salary_text || null, match_score,
-      details: JSON.stringify(details), status: weak ? 'SKIPPED' : 'NEW', key: await fingerprint(job)
+      details: JSON.stringify(details), status: weak ? 'SKIPPED' : 'NEW',
+      key: item.linkOnly ? `${await fingerprint(job)}|${url}` : await fingerprint(job)
     });
-    byRole.set(roleKey(job), { bare: job.description ? 0 : 1 });
+    if (!item.linkOnly) byRole.set(roleKey(job), { bare: job.description ? 0 : 1 });
     if (url) byLink.add(canonicalUrl(url));
     if (weak) tally.set_aside += 1; else tally.added += 1;
   }

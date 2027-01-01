@@ -14,7 +14,7 @@ const SUGGESTED = [
   ['smartrecruiters', 'NielsenIQ', 'NielsenIQ']
 ];
 
-const ALERT_SENDERS = 'from:(jobalerts-noreply@linkedin.com OR jobs-listings@linkedin.com OR donotreply@jobalert.indeed.com OR donotreply@match.indeed.com OR info@iimjobs.com OR info@hirist.com OR info@jobfeed.hirist.com OR naukrialerts@naukri.com)';
+const ALERT_SENDERS = 'from:(jobalerts-noreply@linkedin.com OR jobs-listings@linkedin.com OR donotreply@jobalert.indeed.com OR donotreply@match.indeed.com OR info@iimjobs.com OR info@hirist.com OR info@jobfeed.hirist.com OR naukrialerts@naukri.com OR googlealerts-noreply@google.com)';
 
 const empty = { provider: 'greenhouse', slug: '', company_name: '' };
 const input = 'rounded-lg border border-slate-300 px-3 py-2 text-sm';
