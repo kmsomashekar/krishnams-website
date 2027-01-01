@@ -8,6 +8,7 @@
 
 import { parseResumeContextSections, findUnsupportedNumbers, validateResumePreservation } from './resume-preservation.js';
 import { handleJobFeed } from './job-feed.js';
+import { closeUnansweredApplications } from './no-response.js';
 import { handleJobSources } from './job-sources.js';
 import { receiveJobAlert } from './job-alerts.js';
 
@@ -5428,6 +5429,7 @@ if (atsMatch) {
       }
 
       if (pathname === opportunityRootPattern && method === 'GET') {
+        await closeUnansweredApplications(env, userId);
         const { results } = await env.DB.prepare(
           `SELECT o.id, c.name AS company_name, o.job_title, o.status, o.priority, o.date_applied, o.updated_at
            FROM opportunities o
